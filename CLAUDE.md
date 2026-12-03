@@ -82,7 +82,7 @@ VITE_SUPABASE_KEY=...        # public anon/publishable key only
 # VITE_CADASTRO_ABERTO=true  # optional: shows public sign-up
 ```
 
-Production is deployed on Vercel (`vercel.json`: SPA rewrite + security headers, kept in sync with `public/serve.json` by a unit test).
+Deployed on Vercel (`vercel.json`) and on Hostinger (`public/.htaccess`, Apache/LiteSpeed; the Hostinger site builds `testes-kanban` on every push). SPA rewrite + security headers are kept in sync with `public/serve.json` by a unit test. Without `VITE_SUPABASE_*` set, the production build falls back to the public production project values (`src/utility/env.ts`).
 
 ### Access Control
 
