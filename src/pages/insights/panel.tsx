@@ -31,7 +31,7 @@ import {
     type EtapaFunil,
     type LinhaKpi,
 } from "../../lib/pipelineMetrics";
-import { useNomesDeClientes } from "../../lib/nomesDeClientes";
+import { useNomesDeClientes, CLIENTE_NAO_ENCONTRADO } from "../../lib/nomesDeClientes";
 import {
     resolveTaskExecutionStatus,
     subscribeTaskExecutionStatusUpdates,
@@ -374,7 +374,7 @@ export const InsightsPanelPage = () => {
                                 renderItem={(task) => {
                                     const clienteLabel = task.cliente_id
                                         ? clienteNamesById.get(String(task.cliente_id)) ||
-                                          `Cliente #${task.cliente_id}`
+                                          CLIENTE_NAO_ENCONTRADO
                                         : "Sem cliente";
                                     return (
                                         <List.Item>

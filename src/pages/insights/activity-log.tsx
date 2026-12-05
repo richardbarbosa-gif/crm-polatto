@@ -17,7 +17,7 @@ import {
 import { exportRowsToCsv } from "../../lib/exportCsv";
 import { fetchMudancasDeEtapa } from "../../lib/mudancasDeEtapa";
 import { rotuloTipoAtividade } from "../../lib/tiposAtividade";
-import { useNomesDeClientes } from "../../lib/nomesDeClientes";
+import { useNomesDeClientes, CLIENTE_NAO_ENCONTRADO } from "../../lib/nomesDeClientes";
 import { InsightsHeader, IntroCard } from "./shared";
 
 type LogRow = {
@@ -85,7 +85,7 @@ export const InsightsActivityLogPage = () => {
     const rows = useMemo(() => {
         const statusRows: LogRow[] = historyItems.map((item) => {
             const clienteLabel = item.cliente_id
-                ? clienteNames.get(String(item.cliente_id)) || `Cliente #${item.cliente_id}`
+                ? clienteNames.get(String(item.cliente_id)) || CLIENTE_NAO_ENCONTRADO
                 : "Lead sem referência";
             return {
                 key: `status-${item.id}`,
@@ -101,7 +101,7 @@ export const InsightsActivityLogPage = () => {
 
         const taskRows: LogRow[] = tarefas.map((task) => {
             const clienteLabel = task.cliente_id
-                ? clienteNames.get(String(task.cliente_id)) || `Cliente #${task.cliente_id}`
+                ? clienteNames.get(String(task.cliente_id)) || CLIENTE_NAO_ENCONTRADO
                 : "Sem cliente";
             return {
                 key: `task-${task.id}`,

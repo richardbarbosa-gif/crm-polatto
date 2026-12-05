@@ -8,6 +8,7 @@ import { filtroBuscaSemAcento } from "../../lib/buscaSemAcento";
 import { sanitizarBusca } from "../../lib/leadFilters";
 import type { TipoAtividadeRecord } from "../../types/db";
 import { supabaseClient } from "../../utility";
+import { CLIENTE_NAO_ENCONTRADO } from "../../lib/nomesDeClientes";
 
 type ModalMode = "create" | "edit";
 
@@ -67,8 +68,8 @@ interface LegacyModalAgendaProps {
 }
 
 const TIPO_OPTIONS = [
-    { value: "visita", label: "Visita" },
     { value: "ligacao", label: "Ligação" },
+    { value: "visita", label: "Visita" },
     { value: "whatsapp", label: "WhatsApp" },
     { value: "email", label: "E-mail" },
 ];
@@ -104,7 +105,7 @@ const getTaskDateValue = (taskDate?: string | null, initialDate?: Dayjs | null) 
 
 const getContextLabel = (contextData?: TaskContextData | null) => {
     if (!contextData) return undefined;
-    return contextData.clienteNome || `Cliente #${contextData.clienteId}`;
+    return contextData.clienteNome || CLIENTE_NAO_ENCONTRADO;
 };
 
 export const TaskFormModal = ({
@@ -173,14 +174,14 @@ export const TaskFormModal = ({
     }, [tiposAtividadeQuery?.data?.data]);
 
     const clienteOptions = useMemo(
-        () => clientes.map((cliente) => ({ value: cliente.id, label: cliente.nome || `Cliente #${cliente.id}` })),
+        () => clientes.map((cliente) => ({ value: cliente.id, label: cliente.nome || CLIENTE_NAO_ENCONTRADO })),
         [clientes],
     );
 
     const clienteContextLabel =
         getContextLabel(contextData) ||
         task?.cliente_nome?.trim() ||
-        (isClienteLocked ? `Cliente #${lockedClienteId}` : "Cliente vinculado");
+        (isClienteLocked ? CLIENTE_NAO_ENCONTRADO : "Cliente vinculado");
     const modalTitle = mode === "edit" ? "Editar agendamento" : "Novo agendamento";
 
     // Preenche o formulário só no momento em que o modal ABRE. Antes o efeito
@@ -205,13 +206,16 @@ export const TaskFormModal = ({
 
     // Tipo padrão quando a lista de tipos chega e o campo ainda está vazio
     // (ou com um tipo que não existe mais).
+    // Espera a lista da empresa: com a de reserva, o padrão virava "Visita"
+    // e continuava assim (o tipo existe na empresa) mesmo para quem não visita.
+    const tiposCarregando = Boolean(tiposAtividadeQuery?.isLoading);
     useEffect(() => {
-        if (!open) return;
+        if (!open || tiposCarregando) return;
         const atual = form.getFieldValue("tipo") as string | undefined;
         if (!atual || !tipoOptions.some((opcao) => opcao.value === atual)) {
             if (!(mode === "edit" && atual)) form.setFieldValue("tipo", tipoOptions[0]?.value ?? "visita");
         }
-    }, [form, mode, open, tipoOptions]);
+    }, [form, mode, open, tipoOptions, tiposCarregando]);
 
     const handleCancel = () => {
         form.resetFields();

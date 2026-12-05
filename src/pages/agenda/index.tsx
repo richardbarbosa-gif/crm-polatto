@@ -28,10 +28,10 @@ import {
 } from "antd";
 import type { CalendarProps } from "antd";
 import dayjs, { type Dayjs } from "dayjs";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { TaskFormModal, type TaskContextData, type TarefaRecord } from "../../components/modal/agenda";
 import { getTaskSituation, type TaskSituation, isTaskOverdue } from "../../lib/insights";
-import { useNomesDeClientes } from "../../lib/nomesDeClientes";
+import { useNomesDeClientes, CLIENTE_NAO_ENCONTRADO } from "../../lib/nomesDeClientes";
 import {
     resolveTaskExecutionStatus,
     updateTaskExecutionStatus,
@@ -52,7 +52,7 @@ const getTipoLabel = (tipo?: string | null) => rotuloTipoAtividade(tipo);
 
 const getClienteFallbackLabel = (clienteId?: string | number | null) => {
     if (!clienteId) return "Cliente não informado";
-    return `Cliente #${clienteId}`;
+    return CLIENTE_NAO_ENCONTRADO;
 };
 
 const getSituationBadgeStatus = (situation: TaskSituation) => {
@@ -81,7 +81,7 @@ const TASK_EXECUTION_STATUS_COLORS: Record<TaskExecutionStatus, string> = {
 export const AgendaPage = () => {
     const invalidate = useInvalidate();
     const { mutateAsync: atualizarTarefa } = useUpdate();
-    const { podeExcluir, tenantId } = useCrmAccess();
+    const { podeExcluir, tenantId, userId } = useCrmAccess();
 
     /**
      * Concluir/reabrir agendamento.
@@ -182,8 +182,11 @@ export const AgendaPage = () => {
     const tarefas = useMemo<TarefaRecord[]>(() => data?.data ?? [], [data?.data]);
 
     // Um canal só para a agenda (antes eram dois na mesma tabela: este e o
-    // liveMode da consulta). Qualquer mudança recarrega a lista; só a criação
-    // avisa na tela.
+    // liveMode da consulta). Qualquer mudança recarrega a lista; só o
+    // agendamento criado por OUTRA pessoa avisa na tela — quem criou já vê
+    // "Agendamento salvo" e o que a automação cria (sem autor) vai para o sino.
+    const usuarioAtual = useRef<string | null>(null);
+    usuarioAtual.current = userId ? String(userId) : null;
     useEffect(() => {
         if (!tenantId) return;
         const channel = supabaseClient
@@ -192,8 +195,10 @@ export const AgendaPage = () => {
                 "postgres_changes",
                 { event: "*", schema: "public", table: "tarefas", filter: `tenant_id=eq.${tenantId}` },
                 (payload) => {
-                    if (payload.eventType === "INSERT") {
-                        const titulo = (payload.new as Record<string, unknown>)?.titulo;
+                    const novo = payload.new as Record<string, unknown>;
+                    const autor = typeof novo?.created_by === "string" ? novo.created_by : null;
+                    if (payload.eventType === "INSERT" && autor && autor !== usuarioAtual.current) {
+                        const titulo = novo?.titulo;
                         message.info(
                             `Novo agendamento: ${typeof titulo === "string" ? titulo : "Tarefa sem título"}`,
                         );

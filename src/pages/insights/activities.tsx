@@ -26,7 +26,7 @@ import {
     TASK_EXECUTION_STATUS_LABELS,
     type TaskExecutionStatus,
 } from "../../lib/taskExecutionStatus";
-import { useNomesDeClientes } from "../../lib/nomesDeClientes";
+import { useNomesDeClientes, CLIENTE_NAO_ENCONTRADO } from "../../lib/nomesDeClientes";
 import { InsightsHeader, IntroCard } from "./shared";
 import { rotuloTipoAtividade } from "../../lib/tiposAtividade";
 import { contar } from "../../lib/formatters";
@@ -302,7 +302,7 @@ export const InsightsActivitiesPage = () => {
                                 render: (_, record: InsightTaskRecord) =>
                                     record.cliente_id
                                         ? clienteById.get(String(record.cliente_id)) ||
-                                          `Cliente #${record.cliente_id}`
+                                          CLIENTE_NAO_ENCONTRADO
                                         : "Sem cliente",
                             },
                             {

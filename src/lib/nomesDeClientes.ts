@@ -51,8 +51,25 @@ export const buscarNomesDeClientes = async (
     });
 
     await Promise.all(consultas);
+
+    // Lead na lixeira não aparece em `clientes`: a tarefa dele mostrava o id
+    // cru ("Cliente #8c78d920-…"). Busca o negócio, mesmo excluído.
+    const faltando = uuids.filter((id) => !nomes.has(id));
+    await Promise.all(
+        emLotes(faltando).map(async (lote) => {
+            const { data, error } = await supabaseClient.from("negocios").select("id,titulo,deleted_at").in("id", lote);
+            if (error || !data) return;
+            data.forEach((linha) => {
+                const nome = linha.titulo?.trim();
+                if (nome) nomes.set(String(linha.id), linha.deleted_at ? `${nome} (na lixeira)` : nome);
+            });
+        }),
+    );
     return nomes;
 };
+
+/** Rótulo quando o cliente não existe mais (nunca mostrar o id ao usuário). */
+export const CLIENTE_NAO_ENCONTRADO = "Cliente não encontrado";
 
 /** Hook: nomes dos clientes referenciados, recarregado quando os ids mudam. */
 export const useNomesDeClientes = (ids: Array<string | number | null | undefined>) => {
