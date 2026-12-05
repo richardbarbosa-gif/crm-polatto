@@ -329,7 +329,7 @@ export const RequireTenant = ({ children }: { children: React.ReactNode }) => {
     const { canAccessTenant, error, isLoading, isSystemAdmin, refresh } = useTenant();
 
     if (isLoading) {
-        return <div style={{ minHeight: "100vh", display: "grid", placeItems: "center" }}><Spin size="large" tip="Validando acesso do tenant..." /></div>;
+        return <div style={{ minHeight: "100vh", display: "grid", placeItems: "center" }}><Spin size="large" tip="Carregando sua empresa..." /></div>;
     }
 
     if (!canAccessTenant) {

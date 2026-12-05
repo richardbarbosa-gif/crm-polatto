@@ -626,7 +626,7 @@ export const InsightsEmployeesPage = () => {
                         type="info"
                         showIcon
                         message="O que acontece ao criar"
-                        description="O sistema cria automaticamente o login, vincula ao seu tenant e define as permissões. O novo membro pode acessar o CRM imediatamente com email e senha."
+                        description="O sistema cria o login na hora, já ligado à sua empresa e com a permissão escolhida. Passe o e-mail e a senha inicial ao novo membro: ele entra imediatamente e pode trocar a senha em Meu perfil."
                         style={{ marginTop: 8 }}
                     />
                 )}
