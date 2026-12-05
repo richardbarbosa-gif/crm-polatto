@@ -45,7 +45,10 @@ export const useTenantSegmento = () => {
 
     return {
         segmento,
-        isEnergiaSolar: segmento === "energia_solar",
+        // Só depois de saber o ramo: enquanto carregava, o padrão
+        // "energia_solar" mostrava conta de luz e endereço de instalação a
+        // empresas de outro ramo (e o usuário chegava a preenchê-los).
+        isEnergiaSolar: !isLoading && segmento === "energia_solar",
         isLoading,
     };
 };
