@@ -1,5 +1,8 @@
 // Primeiro de tudo: avisos e confirmações do antd funcionando no React 19.
 import "./utility/antdReact19";
+// Convite / recuperação de senha: vai para a tela de criar senha antes de
+// o cliente Supabase consumir o link.
+import "./utility/linkDeAcesso";
 import React from "react";
 import { createRoot } from "react-dom/client";
 import dayjs from "dayjs";

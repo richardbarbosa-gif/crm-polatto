@@ -8,8 +8,10 @@
 // continua decidindo QUEM pode (migration 18):
 //
 //   criar   1. equipe_preparar_criacao  (JWT do gerente) valida tudo
-//           2. auth.admin.createUser    cria o login, marcado em
-//              app_metadata para ESTA empresa e ESTE gerente
+//           2. auth.admin.inviteUserByEmail  convida por e-mail (o membro
+//              cria a própria senha pelo link) — ou createUser, quando o
+//              gerente informa uma senha — e marca o login em app_metadata
+//              para ESTA empresa e ESTE gerente
 //           3. equipe_concluir_criacao  (JWT do gerente) confere a marca
 //              e grava funcionário + vínculo
 //           falhou o passo 3 -> o login é apagado (nada fica pela metade)
@@ -88,19 +90,33 @@ const validarSenha = (senha: unknown): string | null => {
     return null;
 };
 
+// Para onde o link do convite leva: a tela de criar senha do próprio CRM
+// que fez o pedido. O Supabase só aceita se o domínio estiver em
+// Authentication > URL Configuration > Redirect URLs (senão usa a Site URL).
+const destinoDoConvite = (requisicao: Request): string | undefined => {
+    const origem = requisicao.headers.get("origin") ?? "";
+    return /^https:\/\/[a-z0-9.-]+(:\d+)?$/i.test(origem) ? `${origem}/update-password` : undefined;
+};
+
 const criar = async (
     comoGerente: SupabaseClient,
     admin: SupabaseClient,
     gerenteId: string,
     corpo: Record<string, unknown>,
+    requisicao: Request,
 ): Promise<Resposta> => {
     const email = texto(corpo.email, 254).toLowerCase();
     const nome = texto(corpo.nome, 200);
     const cargo = texto(corpo.cargo, 100);
     const papel = texto(corpo.papel, 30) || "vendedor";
 
-    const erroSenha = validarSenha(corpo.senha);
-    if (erroSenha) return { success: false, error: erroSenha };
+    // Sem senha: CONVITE por e-mail (o membro cria a própria senha pelo link).
+    // Com senha: login criado na hora (caminho antigo, mantido por compatibilidade).
+    const porConvite = corpo.senha === undefined || corpo.senha === null || corpo.senha === "";
+    if (!porConvite) {
+        const erroSenha = validarSenha(corpo.senha);
+        if (erroSenha) return { success: false, error: erroSenha };
+    }
 
     const preparo = await comoGerente.rpc("equipe_preparar_criacao", { p_email: email, p_nome: nome });
     if (preparo.error) {
@@ -112,26 +128,71 @@ const criar = async (
         return { success: false, error: validado.error || "Cadastro não autorizado." };
     }
 
-    const criado = await admin.auth.admin.createUser({
-        email: validado.email || email,
-        password: corpo.senha as string,
-        // O gerente responde pelos e-mails da própria equipe; sem isso o
-        // membro não conseguiria entrar com a senha inicial.
-        email_confirm: true,
-        user_metadata: { full_name: nome },
-        // app_metadata só é gravável com a service_role: é a prova, para o
-        // passo 3, de que ESTE login nasceu aqui, para esta empresa.
-        app_metadata: { crm_equipe_tenant: validado.tenant_id, crm_equipe_criado_por: gerenteId },
-    });
+    // app_metadata só é gravável com a service_role: é a prova, para o
+    // passo 3, de que ESTE login nasceu aqui, para esta empresa.
+    const marca = { crm_equipe_tenant: validado.tenant_id, crm_equipe_criado_por: gerenteId };
+    const emailFinal = validado.email || email;
+
+    // O e-mail do convite diz quem chamou e para qual empresa e papel
+    // (template "Invite user" do Supabase: {{ .Data.empresa }}, {{ .Data.convidado_por }}…).
+    // Lido com o token do gerente: a RLS só devolve a empresa dele.
+    let contextoConvite: Record<string, string> = {};
+    if (porConvite) {
+        const { data: empresa } = await comoGerente
+            .from("empresas")
+            .select("nome")
+            .eq("id", validado.tenant_id)
+            .maybeSingle();
+        const { data: quemConvida } = await comoGerente
+            .from("funcionarios")
+            .select("nome")
+            .eq("user_id", gerenteId)
+            .eq("tenant_id", validado.tenant_id)
+            .maybeSingle();
+        contextoConvite = {
+            empresa: (empresa as { nome?: string } | null)?.nome || "sua empresa",
+            convidado_por: (quemConvida as { nome?: string } | null)?.nome || "o gerente",
+            papel: papel === "gerente" ? "gerente" : "vendedor",
+        };
+    }
+
+    const criado = porConvite
+        ? await admin.auth.admin.inviteUserByEmail(emailFinal, {
+              data: { full_name: nome, ...contextoConvite },
+              redirectTo: destinoDoConvite(requisicao),
+          })
+        : await admin.auth.admin.createUser({
+              email: emailFinal,
+              password: corpo.senha as string,
+              // O gerente responde pelos e-mails da própria equipe; sem isso o
+              // membro não conseguiria entrar com a senha inicial.
+              email_confirm: true,
+              user_metadata: { full_name: nome },
+              app_metadata: marca,
+          });
     if (criado.error || !criado.data.user) {
         const jaExiste = criado.error?.status === 422 || /already|registered|exists/i.test(criado.error?.message ?? "");
-        if (!jaExiste) console.error("auth.admin.createUser:", criado.error?.message);
+        if (!jaExiste) console.error(porConvite ? "auth.admin.inviteUserByEmail:" : "auth.admin.createUser:", criado.error?.message);
         return {
             success: false,
-            error: jaExiste ? "Este e-mail já possui conta." : "Não foi possível criar o login. Tente novamente.",
+            error: jaExiste
+                ? "Este e-mail já possui conta."
+                : porConvite
+                  ? "Não foi possível enviar o convite. Confira o e-mail e tente novamente."
+                  : "Não foi possível criar o login. Tente novamente.",
         };
     }
     const novoId = criado.data.user.id;
+
+    if (porConvite) {
+        // O convite não aceita app_metadata: a marca entra logo em seguida.
+        const marcado = await admin.auth.admin.updateUserById(novoId, { app_metadata: marca });
+        if (marcado.error) {
+            console.error("marcar convite:", marcado.error.message);
+            await admin.auth.admin.deleteUser(novoId);
+            return { success: false, error: "Não foi possível concluir o convite. Tente novamente." };
+        }
+    }
 
     const conclusao = await comoGerente.rpc("equipe_concluir_criacao", {
         p_user_id: novoId,
@@ -154,7 +215,9 @@ const criar = async (
         success: true,
         user_id: concluido.user_id,
         tenant_id: concluido.tenant_id,
-        message: concluido.message,
+        message: porConvite
+            ? `Convite enviado para ${emailFinal}. O membro cria a própria senha pelo link do e-mail.`
+            : concluido.message,
     };
 };
 
@@ -241,7 +304,7 @@ Deno.serve(async (requisicao: Request): Promise<Response> => {
 
     try {
         const acao = texto(corpo.acao, 20);
-        if (acao === "criar") return responder(requisicao, 200, await criar(comoGerente, admin, sessao.user.id, corpo));
+        if (acao === "criar") return responder(requisicao, 200, await criar(comoGerente, admin, sessao.user.id, corpo, requisicao));
         if (acao === "remover") return responder(requisicao, 200, await remover(comoGerente, admin, corpo));
         return responder(requisicao, 400, { success: false, error: "Ação desconhecida." });
     } catch (erro) {

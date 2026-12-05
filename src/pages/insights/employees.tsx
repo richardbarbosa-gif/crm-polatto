@@ -312,7 +312,6 @@ export const InsightsEmployeesPage = () => {
                 // ========== CRIAR NOVO MEMBRO COM LOGIN ==========
                 const result = await criarMembroEquipe({
                     email: values.email.trim(),
-                    senha: values.senha?.trim() || "",
                     nome: values.full_name.trim(),
                     cargo: values.cargo || values.role || "vendedor",
                     papel: values.role || "vendedor",
@@ -335,7 +334,7 @@ export const InsightsEmployeesPage = () => {
                     }
                 }
 
-                message.success("Membro criado com sucesso! Ele já pode fazer login.");
+                message.success(result.message || `Convite enviado para ${values.email.trim()}.`);
                 if (avisoMeta) message.warning(avisoMeta);
             } else {
                 // ========== EDITAR MEMBRO EXISTENTE ==========
@@ -390,7 +389,7 @@ export const InsightsEmployeesPage = () => {
 
             <IntroCard
                 title="Gestão de equipe com login integrado"
-                description="Ao criar um novo membro, o sistema gera automaticamente o login. O vendedor já pode acessar o CRM com email e senha."
+                description="Cadastre o membro e ele recebe um convite por e-mail: cria a própria senha e já entra no CRM da sua empresa, com a permissão que você escolher."
             />
 
             {schemaMissing && <RecursoIndisponivel recurso="Equipe" />}
@@ -572,17 +571,13 @@ export const InsightsEmployeesPage = () => {
                     </Form.Item>
 
                     {isCreating && (
-                        <Form.Item
-                            label="Senha inicial"
-                            name="senha"
-                            rules={[
-                                { required: true, message: "Defina uma senha inicial." },
-                                { min: 8, message: "Mínimo 8 caracteres." },
-                            ]}
-                            extra="O membro poderá alterar a senha depois."
-                        >
-                            <Input.Password prefix={<LockOutlined />} placeholder="Mínimo 8 caracteres" autoComplete="new-password" data-lpignore="true" data-form-type="other" />
-                        </Form.Item>
+                        <Alert
+                            type="info"
+                            showIcon
+                            style={{ marginBottom: 16 }}
+                            message="O acesso chega por e-mail"
+                            description="Enviamos um convite para este e-mail. A pessoa clica no link, cria a própria senha e já entra no CRM da sua empresa, com a permissão escolhida abaixo."
+                        />
                     )}
 
                     <Space size={16} style={{ width: "100%", display: "flex" }}>
@@ -626,7 +621,7 @@ export const InsightsEmployeesPage = () => {
                         type="info"
                         showIcon
                         message="O que acontece ao criar"
-                        description="O sistema cria o login na hora, já ligado à sua empresa e com a permissão escolhida. Passe o e-mail e a senha inicial ao novo membro: ele entra imediatamente e pode trocar a senha em Meu perfil."
+                        description="O login nasce ligado à sua empresa, com a permissão escolhida. Se o convite não aparecer na caixa de entrada, peça para a pessoa olhar o Spam."
                         style={{ marginTop: 8 }}
                     />
                 )}

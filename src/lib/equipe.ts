@@ -18,7 +18,8 @@ export type RespostaEquipe = {
 
 export type NovoMembro = {
     email: string;
-    senha: string;
+    /** Sem senha, o membro recebe um CONVITE por e-mail e cria a própria senha. */
+    senha?: string;
     nome: string;
     cargo?: string | null;
     papel: string;
@@ -63,7 +64,7 @@ export const criarMembroEquipe = (membro: NovoMembro): Promise<RespostaEquipe> =
     chamar({
         acao: "criar",
         email: membro.email,
-        senha: membro.senha,
+        ...(membro.senha ? { senha: membro.senha } : {}),
         nome: membro.nome,
         cargo: membro.cargo ?? null,
         papel: membro.papel,
