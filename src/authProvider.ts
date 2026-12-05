@@ -80,6 +80,10 @@ const authProvider: AuthProvider = {
       const { data, error } = await supabaseClient.auth.signUp({
         email,
         password,
+        // Sem isto o link de confirmação usava a "Site URL" do Supabase
+        // (localhost), e a pessoa não conseguia ativar a conta. O domínio
+        // precisa estar em Authentication > URL Configuration > Redirect URLs.
+        options: { emailRedirectTo: `${window.location.origin}/login` },
       });
 
       if (error) {
