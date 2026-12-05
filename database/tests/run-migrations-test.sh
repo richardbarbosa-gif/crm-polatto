@@ -216,6 +216,12 @@ psql -v ON_ERROR_STOP=1 -q -f "$REPO_DIR/database/migrations/2026-11-17_23_busca
 echo "==> Suíte 18: busca que ignora acentos (migration 23)"
 psql -v ON_ERROR_STOP=1 -f "$REPO_DIR/database/tests/18_teste_busca_sem_acento.sql"
 
+# A suíte 12 reaplica a 17, que recria as funções de modelos da versão
+# antiga: a 24 roda de novo depois dela, como manda o README.
+psql -v ON_ERROR_STOP=1 -q -f "$REPO_DIR/database/migrations/2026-11-17_24_automacoes_por_ramo.sql" >/dev/null 2>&1
+echo "==> Suíte 19: modelos de automação pelo ramo e pelo funil (migration 24)"
+psql -v ON_ERROR_STOP=1 -f "$REPO_DIR/database/tests/19_teste_automacoes_por_ramo.sql"
+
 # ---------------------------------------------------------------------
 # FASE 2 — BANCO NOVO (instalação do zero / reconstrução de produção):
 # 00..N, virada (clientes -> view) e 01 + 10 em diante de novo.
