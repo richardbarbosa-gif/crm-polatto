@@ -242,6 +242,9 @@ psql -v ON_ERROR_STOP=1 -f "$REPO_DIR/database/tests/23_teste_busca_por_numeros.
 psql -v ON_ERROR_STOP=1 -q -f "$REPO_DIR/database/migrations/2026-12-06_29_mes_no_horario_de_brasilia.sql" >/dev/null 2>&1
 echo "==> Suíte 24: mês dos relatórios no horário de Brasília (migration 29)"
 psql -v ON_ERROR_STOP=1 -f "$REPO_DIR/database/tests/24_teste_mes_em_brasilia.sql"
+psql -v ON_ERROR_STOP=1 -q -f "$REPO_DIR/database/migrations/2026-12-06_30_reabrir_pela_edicao.sql" >/dev/null 2>&1
+echo "==> Suíte 25: trocar a etapa pela tela de edição (migration 30)"
+psql -v ON_ERROR_STOP=1 -f "$REPO_DIR/database/tests/25_teste_reabrir_pela_edicao.sql"
 
 # ---------------------------------------------------------------------
 # FASE 2 — BANCO NOVO (instalação do zero / reconstrução de produção):

@@ -1392,7 +1392,9 @@ export const ClienteList = () => {
                                 value: String(m.nome),
                                 label: String(m.nome),
                             })),
-                            { value: "__outro__", label: "Outro motivo..." },
+                            // Distinto do motivo "Outro" que a empresa cadastra:
+                            // este abre o campo para escrever o motivo.
+                            { value: "__outro__", label: "Escrever outro motivo…" },
                         ]}
                     />
                 ) : null}

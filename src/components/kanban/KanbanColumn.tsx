@@ -223,7 +223,8 @@ export const KanbanColumn: React.FC<KanbanColumnProps> = ({
                                     onView={openLeadDrawer}
                                     stopActionPropagation={stopActionPropagation}
                                     nextTask={proxima}
-                                    stageMoveOptions={stageMoveOptions}
+                                    // Sem a etapa onde o card já está (escolher ela não fazia nada).
+                                    stageMoveOptions={stageMoveOptions?.filter((opcao) => opcao.value !== stageColumnId)}
                                     onMoveToStage={onMoveLeadToStage}
                                     semProximoPasso={semProximoPasso(cliente, proxima, etapaFinal)}
                                     onAgendar={onAgendarLead}

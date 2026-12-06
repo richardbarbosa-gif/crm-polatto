@@ -3,7 +3,8 @@ import { CustomFieldsForm } from "../../components/custom-fields";
 import { dadosExtrasParaFormulario } from "../../lib/camposCustomizados";
 import { extrairDadosExtras, useCustomFields } from "../../hooks/useCustomFields";
 import { useList, type HttpError } from "@refinedev/core";
-import { Alert, Col, Form, Input, InputNumber, Row, Select, Spin, message } from "antd";
+import { Alert, AutoComplete, Col, Form, Input, InputNumber, Row, Select, Spin, message } from "antd";
+import { textoIndicaPerda } from "../../lib/pipelineMetrics";
 import { useEffect, useMemo, useState } from "react";
 import { TemperatureBadge } from "../../components/ui";
 import { useTenant } from "../../contexts/tenant";
@@ -47,6 +48,7 @@ type ClienteEditFormValues = {
     valor?: number | null;
     responsavel_id?: string;
     stage_id?: string;
+    motivo_perda?: string | null;
     temperature?: LeadTemperature;
     /** Canal de origem (vai para dados_extras, não é coluna da view) */
     origem_id?: string;
@@ -93,6 +95,28 @@ export const ClienteEdit = () => {
         leadStages,
     );
     const selectedStage = findLeadStageById(leadStages, resolvedStageId);
+    // Etapa de perda (pela marcação do gerente; o nome é só o fallback, como
+    // no Kanban): pede o motivo. Antes a edição perdia o negócio sem motivo
+    // e o relatório de Ganhos e perdas ficava sem saber por quê.
+    const etapaDePerda =
+        Boolean(stagesData?.find((etapa) => String(etapa.id) === String(resolvedStageId))?.perdido) ||
+        textoIndicaPerda(selectedStage?.nome);
+    const { query: motivosQuery } = useList<{ id: string; nome?: string | null }>({
+        resource: "motivos_perda",
+        pagination: { mode: "off" },
+        filters: [{ field: "ativo", operator: "eq", value: true }],
+        sorters: [{ field: "ordem", order: "asc" }],
+        meta: { select: "id,nome" },
+        queryOptions: { retry: false },
+    });
+    const opcoesMotivo = useMemo(
+        () =>
+            (motivosQuery?.data?.data ?? [])
+                .map((motivo) => motivo.nome?.trim())
+                .filter((nome): nome is string => Boolean(nome))
+                .map((nome) => ({ value: nome })),
+        [motivosQuery?.data?.data],
+    );
     const automaticTemperature = resolveAutomaticLeadTemperature(selectedStage?.nome);
 
     useEffect(() => {
@@ -195,7 +219,7 @@ export const ClienteEdit = () => {
     );
 
     const handleFinish = async (values: ClienteEditFormValues) => {
-        const { temperature, stage_id, responsavel_id, origem_id, ...payload } = values;
+        const { temperature, stage_id, responsavel_id, origem_id, motivo_perda, ...payload } = values;
         const nextStageId = coerceLeadStageIdValue(
             stage_id ?? (record?.stage_id as string | number | null | undefined) ?? record?.status,
             leadStages,
@@ -231,6 +255,8 @@ export const ClienteEdit = () => {
             stage_id: nextStageId,
             ...(pipelineDaStage ? { pipeline_id: pipelineDaStage } : {}),
             status: nextStage?.nome || undefined,
+            // Fora da etapa de perda o motivo não vale (o banco também limpa).
+            motivo_perda: etapaDePerda ? String(motivo_perda ?? "").trim() || null : null,
             temperatura: nextTemperature || null,
             responsavel: canViewAllLeads ? responsavelNome : record?.responsavel,
             responsavel_id: canViewAllLeads ? responsavel_id : record?.responsavel_id,
@@ -386,6 +412,29 @@ export const ClienteEdit = () => {
                             <Select size="large" options={stageOptions} showSearch optionFilterProp="label" />
                         </Form.Item>
                     </Col>
+                    {etapaDePerda ? (
+                        <Col xs={24} lg={6}>
+                            <Form.Item
+                                label="Motivo da perda"
+                                name="motivo_perda"
+                                rules={[{ required: true, whitespace: true, message: "Informe o motivo da perda." }]}
+                            >
+                                <AutoComplete
+                                    size="large"
+                                    options={opcoesMotivo}
+                                    placeholder="Escolha ou escreva o motivo"
+                                    // O campo interno é type="search": no Chrome o Esc
+                                    // (para fechar as sugestões) apagava o motivo digitado.
+                                    onKeyDown={(evento) => {
+                                        if (evento.key === "Escape") evento.preventDefault();
+                                    }}
+                                    filterOption={(digitado, opcao) =>
+                                        String(opcao?.value ?? "").toLowerCase().includes(digitado.toLowerCase())
+                                    }
+                                />
+                            </Form.Item>
+                        </Col>
+                    ) : null}
                     {canaisOrigem.length > 0 || origemAtual.id ? (
                         <Col xs={24} lg={6}>
                             <CampoOrigem canais={canaisOrigem} origemAtual={origemAtual} />

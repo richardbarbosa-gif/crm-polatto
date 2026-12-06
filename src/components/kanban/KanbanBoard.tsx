@@ -1,4 +1,5 @@
-import React from "react";
+import React, { useEffect, useRef } from "react";
+import { velocidadeDeRolagem } from "../../lib/kanbanAutoScroll";
 import type { CrudFilter } from "@refinedev/core";
 import { EmptyState } from "../ui";
 import { getStatusAccent } from "./types";
@@ -73,6 +74,31 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
     hasKpiPolicyRecursion,
     kpiErrorMessage,
 }) => {
+    // Enquanto um card é arrastado, o quadro rola sozinho perto das bordas
+    // (Fechado e Perdido ficam fora da tela num notebook). O dragover só
+    // guarda a posição; quem rola é um laço de animação, que segue rolando
+    // com o mouse parado na borda (o dragover parado quase não dispara).
+    const ultimoX = useRef<number | null>(null);
+    useEffect(() => {
+        if (!isDragging) {
+            ultimoX.current = null;
+            return;
+        }
+        let quadro = 0;
+        const passo = () => {
+            const board = boardRef.current;
+            const x = ultimoX.current;
+            if (board && x !== null) {
+                const area = board.getBoundingClientRect();
+                const deslocamento = velocidadeDeRolagem(x, area.left, area.right);
+                if (deslocamento) board.scrollLeft += deslocamento;
+            }
+            quadro = window.requestAnimationFrame(passo);
+        };
+        quadro = window.requestAnimationFrame(passo);
+        return () => window.cancelAnimationFrame(quadro);
+    }, [isDragging, boardRef]);
+
     if (kpiError) {
         return (
             <div style={{ padding: 20 }}>
@@ -101,6 +127,9 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
                 onMouseMove={onBoardMouseMove}
                 onMouseUp={onBoardMouseUp}
                 onMouseLeave={onBoardMouseUp}
+                onDragOver={(event) => {
+                    if (isDragging) ultimoX.current = event.clientX;
+                }}
                 style={{
                     cursor: isDragging ? "default" : isBoardPanning ? "grabbing" : "grab",
                     userSelect: isBoardPanning ? "none" : "auto",
