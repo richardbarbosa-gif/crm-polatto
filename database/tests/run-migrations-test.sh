@@ -245,6 +245,10 @@ psql -v ON_ERROR_STOP=1 -f "$REPO_DIR/database/tests/24_teste_mes_em_brasilia.sq
 psql -v ON_ERROR_STOP=1 -q -f "$REPO_DIR/database/migrations/2026-12-06_30_reabrir_pela_edicao.sql" >/dev/null 2>&1
 echo "==> Suíte 25: trocar a etapa pela tela de edição (migration 30)"
 psql -v ON_ERROR_STOP=1 -f "$REPO_DIR/database/tests/25_teste_reabrir_pela_edicao.sql"
+# A 12 roda de novo na fase 1 e recria a guarda sem a exceção da cascata.
+psql -v ON_ERROR_STOP=1 -q -f "$REPO_DIR/database/migrations/2026-12-06_31_tarefas_acompanham_o_lead.sql" >/dev/null 2>&1
+echo "==> Suíte 26: atividades acompanham o lead na Lixeira (migration 31)"
+psql -v ON_ERROR_STOP=1 -f "$REPO_DIR/database/tests/26_teste_tarefas_acompanham_o_lead.sql"
 
 # ---------------------------------------------------------------------
 # FASE 2 — BANCO NOVO (instalação do zero / reconstrução de produção):

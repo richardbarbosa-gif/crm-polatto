@@ -147,6 +147,7 @@ export const KanbanHeader: React.FC<KanbanHeaderProps> = ({
                 {/* Filters */}
                 <Select
                     placeholder="Responsável"
+                    aria-label="Filtrar por responsável"
                     allowClear
                     value={responsavelFiltro}
                     onChange={(v) => onResponsavelChange(v)}
@@ -157,6 +158,7 @@ export const KanbanHeader: React.FC<KanbanHeaderProps> = ({
                 />
                 <Select
                     value={temperaturaFiltro}
+                    aria-label="Filtrar por temperatura"
                     onChange={(v) => onTemperaturaChange(v)}
                     style={{ width: 140, height: 32 }}
                     size="small"
