@@ -222,6 +222,12 @@ psql -v ON_ERROR_STOP=1 -q -f "$REPO_DIR/database/migrations/2026-11-17_24_autom
 echo "==> Suíte 19: modelos de automação pelo ramo e pelo funil (migration 24)"
 psql -v ON_ERROR_STOP=1 -f "$REPO_DIR/database/tests/19_teste_automacoes_por_ramo.sql"
 
+# A suíte 10 reaplica a 15, que recria a semeadura antiga dos modelos de
+# mensagem: a 25 roda de novo antes da suíte dela.
+psql -v ON_ERROR_STOP=1 -q -f "$REPO_DIR/database/migrations/2026-11-18_25_modelos_mensagem_por_ramo.sql" >/dev/null 2>&1
+echo "==> Suíte 20: modelos de mensagem pelo ramo da empresa (migration 25)"
+psql -v ON_ERROR_STOP=1 -f "$REPO_DIR/database/tests/20_teste_modelos_mensagem_por_ramo.sql"
+
 # ---------------------------------------------------------------------
 # FASE 2 — BANCO NOVO (instalação do zero / reconstrução de produção):
 # 00..N, virada (clientes -> view) e 01 + 10 em diante de novo.
