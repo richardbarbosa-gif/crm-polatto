@@ -2760,6 +2760,23 @@ html[data-theme="dark"] .wmde-markdown {
     white-space: nowrap;
 }
 
+/* Coluna fixa (ex.: Ações da Base de Clientes): o fundo precisa ser sólido,
+   senão o hover semitransparente acima deixa ver o conteúdo que rola por baixo. */
+.ant-table-wrapper .ant-table-tbody > tr > td.ant-table-cell-fix-right,
+.ant-table-wrapper .ant-table-tbody > tr > td.ant-table-cell-fix-left {
+    background: var(--crm-surface-1) !important;
+}
+
+.ant-table-wrapper .ant-table-tbody > tr:hover > td.ant-table-cell-fix-right,
+.ant-table-wrapper .ant-table-tbody > tr:hover > td.ant-table-cell-fix-left {
+    background: linear-gradient(rgba(37, 99, 235, 0.035), rgba(37, 99, 235, 0.035)), var(--crm-surface-1) !important;
+}
+
+html[data-theme="dark"] .ant-table-wrapper .ant-table-tbody > tr:hover > td.ant-table-cell-fix-right,
+html[data-theme="dark"] .ant-table-wrapper .ant-table-tbody > tr:hover > td.ant-table-cell-fix-left {
+    background: linear-gradient(rgba(255, 255, 255, 0.04), rgba(255, 255, 255, 0.04)), var(--crm-surface-1) !important;
+}
+
 /* Motivos de perda (Ganhos x Perdas) */
 .crm-motivo-perda {
     display: flex;

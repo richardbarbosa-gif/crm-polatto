@@ -4,7 +4,7 @@ import {
     ReloadOutlined,
     TeamOutlined,
 } from "@ant-design/icons";
-import { Alert, Input, Select, Space, Table, Typography, message } from "antd";
+import { Alert, Input, Select, Space, Table, Tooltip, Typography, message } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router";
@@ -24,6 +24,7 @@ import {
 } from "../../lib/formatters";
 import { dataDeDecisao } from "../../lib/insights";
 import { buscarTodasAsLinhas } from "../../lib/dataProviderPaginado";
+import { semAcento } from "../../lib/buscaSemAcento";
 import { textoIndicaPerda, valorDoLead } from "../../lib/pipelineMetrics";
 import { supabaseClient } from "../../utility";
 
@@ -127,7 +128,8 @@ export const BaseClientesPage = () => {
     }, [clientesFechados]);
 
     const clientesFiltrados = useMemo(() => {
-        const texto = normalizeText(searchText);
+        // Sem acento, como as demais buscas do CRM: "joao" acha "João".
+        const texto = semAcento(normalizeText(searchText));
         const now = Date.now();
         const oneDayMs = 24 * 60 * 60 * 1000;
 
@@ -156,7 +158,7 @@ export const BaseClientesPage = () => {
             }
 
             return [cliente.nome, cliente.telefone, cliente.email].some((value) =>
-                normalizeText(value).includes(texto),
+                semAcento(normalizeText(value)).includes(texto),
             );
         });
     }, [
@@ -281,35 +283,44 @@ export const BaseClientesPage = () => {
             render: (value) => value || "-",
         },
         {
-            title: "Data",
+            // Mesma data do filtro de período: quando o negócio foi ganho
+            // (antes a coluna mostrava a criação do lead e não batia com o filtro).
+            title: "Cliente desde",
             className: "crm-nowrap",
-            dataIndex: "created_at",
-            key: "created_at",
-            render: (value) => formatDateBR(value, "-"),
+            key: "data_fechamento",
+            render: (_: unknown, record: ClienteBaseRecord) => formatDateBR(dataDeDecisao(record), "-"),
         },
         {
             title: "Ações",
             key: "acoes",
+            className: "crm-nowrap",
+            // Fixa à direita: em notebook (1366 px) e no celular a tabela rola
+            // para o lado e as ações ficavam escondidas. Ação principal com
+            // texto; mapa e copiar só com ícone (como em Organizações).
+            fixed: "right",
+            width: 196,
             render: (_, record) => (
-                <Space wrap className="crm-base-table-actions">
+                <Space size={4} className="crm-base-table-actions">
                     <Button size="small" onClick={() => navigate(`/clientes/show/${record.id}`)}>
                         Ver detalhes
                     </Button>
-                    <Button
-                        size="small"
-                        icon={<EnvironmentOutlined />}
-                        onClick={() => abrirNoMapa(record)}
-                        disabled={!record.endereco_instalacao}
-                    >
-                        Abrir no mapa
-                    </Button>
-                    <Button
-                        size="small"
-                        icon={<CopyOutlined />}
-                        onClick={() => handleCopyContato(record)}
-                    >
-                        Copiar contato
-                    </Button>
+                    <Tooltip title={record.endereco_instalacao ? "Abrir no mapa" : "Sem endereço cadastrado"}>
+                        <Button
+                            size="small"
+                            icon={<EnvironmentOutlined />}
+                            aria-label="Abrir no mapa"
+                            onClick={() => abrirNoMapa(record)}
+                            disabled={!record.endereco_instalacao}
+                        />
+                    </Tooltip>
+                    <Tooltip title="Copiar contato">
+                        <Button
+                            size="small"
+                            icon={<CopyOutlined />}
+                            aria-label="Copiar contato"
+                            onClick={() => handleCopyContato(record)}
+                        />
+                    </Tooltip>
                 </Space>
             ),
         },
@@ -440,7 +451,7 @@ export const BaseClientesPage = () => {
                         dataSource={clientesFiltrados}
                         columns={columns}
                         pagination={{ pageSize: 10, showSizeChanger: false }}
-                        scroll={{ x: 1100 }}
+                        scroll={{ x: 980 }}
                     />
                 </Card>
             ) : null}

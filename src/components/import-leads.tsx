@@ -5,6 +5,7 @@ import { UploadOutlined } from "@ant-design/icons";
 import Papa from "papaparse";
 
 import { useCrmAccess } from "../hooks/useCrmAccess";
+import { useTenantSegmento } from "../hooks/useTenantSegmento";
 import {
     emLotesDe,
     mapearLinha,
@@ -30,6 +31,7 @@ type RespostaImportacao = {
 
 export const ImportLeadsButton = () => {
     const { tenantId, ownerDisplayName } = useCrmAccess();
+    const { isEnergiaSolar } = useTenantSegmento();
     const invalidate = useInvalidate();
     const [isImporting, setIsImporting] = useState(false);
     const inputRef = useRef<HTMLInputElement | null>(null);
@@ -207,7 +209,7 @@ export const ImportLeadsButton = () => {
                 onClick={() => inputRef.current?.click()}
                 // Mesma altura e peso dos vizinhos na barra do funil (Novo Lead, Colunas).
                 style={{ borderRadius: 8, height: 32, fontSize: 12.5 }}
-                title="Colunas aceitas: nome, telefone, e-mail, CPF/CNPJ, responsável, valor, conta de luz, status/etapa, temperatura"
+                title={`Colunas aceitas: nome, telefone, e-mail, CPF/CNPJ, responsável, valor, ${isEnergiaSolar ? "conta de luz, " : ""}status/etapa, temperatura`}
             >
                 Importar CSV
             </Button>
