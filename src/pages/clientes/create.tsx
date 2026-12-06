@@ -114,7 +114,7 @@ export const ClienteCreate = () => {
     const { ownerDisplayName, employee } = useCrmAccess();
     const { isEnergiaSolar } = useTenantSegmento();
     const { campos: camposCustomizados } = useCustomFields("negocio");
-    const { canais: canaisOrigem } = useCanaisOrigem();
+    const { canais: canaisOrigem, carregando: carregandoOrigens } = useCanaisOrigem();
 
     const pendingFilesRef = useRef<{
         propostaFile: File | null;
@@ -281,7 +281,8 @@ export const ClienteCreate = () => {
     }, [etapaPadrao, form, leadStages]);
 
     useEffect(() => {
-        if (automaticTemperature) form.setFieldValue("temperature", undefined);
+        // Etapa de ganho/perda: temperatura automática (e o aviso de obrigatório some)
+        if (automaticTemperature) form.setFields([{ name: "temperature", value: undefined, errors: [] }]);
     }, [automaticTemperature, form]);
 
     const formatarTelefone = (valor: string, pais: string) => {
@@ -427,7 +428,9 @@ export const ClienteCreate = () => {
         }
     };
 
-    const ocupado = Boolean(saveButtonProps?.loading) || isUploadingFiles || isPreparando;
+    // Salvar espera as origens: o campo (obrigatório) só aparece depois que
+    // elas carregam, e um clique antes disso passaria sem a origem.
+    const ocupado = Boolean(saveButtonProps?.loading) || isUploadingFiles || isPreparando || carregandoOrigens;
     const finalSaveButtonProps = {
         ...saveButtonProps,
         loading: ocupado,
@@ -562,13 +565,14 @@ export const ClienteCreate = () => {
                     </Col>
                     {canaisOrigem.length > 0 ? (
                         <Col xs={24} lg={6}>
-                            <CampoOrigem canais={canaisOrigem} />
+                            <CampoOrigem canais={canaisOrigem} obrigatorio />
                         </Col>
                     ) : null}
                     <Col xs={24} lg={6}>
                         <Form.Item
                             label="Temperatura"
                             name="temperature"
+                            rules={automaticTemperature ? [] : [{ required: true, message: "Selecione a temperatura do lead." }]}
                             extra={automaticTemperature ? `Automática: ${LEAD_TEMPERATURE_LABELS[automaticTemperature]}` : "Manual para leads em aberto."}
                         >
                             <Select
