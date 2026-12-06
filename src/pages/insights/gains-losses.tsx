@@ -277,9 +277,9 @@ export const InsightsGainsLossesPage = () => {
                                     ),
                                 },
                                 {
-                                    title: "Valor",
+                                    title: "Vendido",
                                     className: "crm-nowrap",
-                                    dataIndex: "valor",
+                                    dataIndex: "valorGanho",
                                     width: 140,
                                     render: (value: number) => formatCurrencyBRL(value, "R$ 0,00"),
                                 },

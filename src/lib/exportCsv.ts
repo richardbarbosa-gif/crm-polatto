@@ -16,10 +16,28 @@ const FORMULA_PREFIX = /^[=+\-@\t\r]/;
  * Monta o CSV (sem BOM) com delimitador ";" (Excel BR) e neutraliza
  * fórmulas prefixando "'" — o padrão recomendado pela OWASP; o Excel
  * esconde o apóstrofo e mostra o texto original. Números (typeof number)
- * não são tocados, então valores negativos continuam numéricos.
+ * não passam pela neutralização, então negativos continuam numéricos.
  */
 export const rowsToCsv = (rows: Record<string, unknown>[]): string =>
-    Papa.unparse(rows, { delimiter: ";", escapeFormulae: FORMULA_PREFIX });
+    Papa.unparse(
+        rows.map((linha) => Object.fromEntries(Object.entries(linha).map(([coluna, valor]) => [coluna, celulaCsv(valor)]))),
+        // Célula neutralizada vai entre aspas (o "'" + fórmula nunca vira fórmula).
+        { delimiter: ";", quotes: (valor: unknown) => typeof valor === "string" && valor.startsWith("'") },
+    );
+
+/**
+ * Prepara a célula: texto com cara de fórmula ganha "'" na frente; número
+ * com casas decimais sai no formato brasileiro ("33,33", "1234,56"). Antes
+ * saía "33.33333333333333": no Excel em português o ponto é separador de
+ * milhar, e a taxa/valor virava texto ou outro número. Inteiro fica como está.
+ */
+const celulaCsv = (valor: unknown): unknown => {
+    if (typeof valor === "string") return FORMULA_PREFIX.test(valor) ? `'${valor}` : valor;
+    if (typeof valor === "number" && Number.isFinite(valor) && !Number.isInteger(valor)) {
+        return valor.toLocaleString("pt-BR", { maximumFractionDigits: 2, useGrouping: false });
+    }
+    return valor;
+};
 
 /**
  * Exporta linhas para CSV compatível com Excel BR:

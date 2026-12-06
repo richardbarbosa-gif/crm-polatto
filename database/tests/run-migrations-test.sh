@@ -237,6 +237,11 @@ psql -v ON_ERROR_STOP=1 -f "$REPO_DIR/database/tests/22_teste_campos_customizado
 psql -v ON_ERROR_STOP=1 -q -f "$REPO_DIR/database/migrations/2026-12-06_28_busca_por_numeros.sql" >/dev/null 2>&1
 echo "==> Suíte 23: busca por telefone, CPF e CNPJ só com números (migration 28)"
 psql -v ON_ERROR_STOP=1 -f "$REPO_DIR/database/tests/23_teste_busca_por_numeros.sql"
+# As views de desempenho e origem também são recriadas por migrations que
+# rodam de novo na fase 1: a 29 roda de novo antes da suíte dela.
+psql -v ON_ERROR_STOP=1 -q -f "$REPO_DIR/database/migrations/2026-12-06_29_mes_no_horario_de_brasilia.sql" >/dev/null 2>&1
+echo "==> Suíte 24: mês dos relatórios no horário de Brasília (migration 29)"
+psql -v ON_ERROR_STOP=1 -f "$REPO_DIR/database/tests/24_teste_mes_em_brasilia.sql"
 
 # ---------------------------------------------------------------------
 # FASE 2 — BANCO NOVO (instalação do zero / reconstrução de produção):

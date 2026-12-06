@@ -91,6 +91,17 @@ export const classificarDesfecho = (
 export const taxaDeConversao = (ganhos: number, perdidos: number): number =>
     percentual(ganhos, ganhos + perdidos);
 
+/**
+ * Ordem dos rankings de vendedores: quem mais VENDEU primeiro (valor ganho,
+ * depois quantidade de vendas); a carteira total só desempata. Antes a
+ * ordem era pelo valor de todos os negócios, perdidos inclusive: quem
+ * perdia muito negócio caro aparecia em 1º sem ter vendido nada.
+ */
+export const porDesempenhoDeVendas = (
+    a: { valorGanho: number; ganhos: number; valor: number },
+    b: { valorGanho: number; ganhos: number; valor: number },
+): number => b.valorGanho - a.valorGanho || b.ganhos - a.ganhos || b.valor - a.valor;
+
 export const percentual = (parte: number, todo: number): number => {
     if (!Number.isFinite(parte) || !Number.isFinite(todo) || todo <= 0) return 0;
     return (parte / todo) * 100;
@@ -110,6 +121,8 @@ export type LinhaKpi = {
 export type ResumoEtapa = {
     chave: string;
     nome: string;
+    /** Funil da etapa (null: negócio antigo sem etapa conhecida). */
+    pipelineId: string | null;
     cor?: string | null;
     ordem: number;
     desfecho: Desfecho;
@@ -216,6 +229,7 @@ export const resumirFunil = (
         const atualEtapa = porEtapa.get(chaveEtapa) ?? {
             chave: chaveEtapa,
             nome: etapa?.nome || linha.status || "Sem etapa",
+            pipelineId: etapa?.pipeline_id ?? linha.pipeline_id ?? null,
             cor: etapa?.cor ?? null,
             ordem: typeof etapa?.ordem === "number" ? etapa.ordem : Number.MAX_SAFE_INTEGER,
             desfecho,
@@ -260,7 +274,7 @@ export const resumirFunil = (
     resumo.porEtapa = Array.from(porEtapa.values()).sort(
         (a, b) => a.ordem - b.ordem || a.nome.localeCompare(b.nome),
     );
-    resumo.porResponsavel = Array.from(porResponsavel.values()).sort((a, b) => b.valor - a.valor);
+    resumo.porResponsavel = Array.from(porResponsavel.values()).sort(porDesempenhoDeVendas);
     return resumo;
 };
 

@@ -1996,6 +1996,7 @@ export type Database = {
             lgpd_exportar_dados_titular: { Args: { p_pessoa_id: string }; Returns: Json };
             log_acesso_titular: { Args: { p_pessoa_id: string; p_contexto?: string | null }; Returns: undefined };
             membro_do_tenant: { Args: { p_tenant_id: string }; Returns: boolean };
+            mes_em_brasilia: { Args: { p_quando: string }; Returns: string };
             nome_do_usuario_atual: { Args: Record<PropertyKey, never>; Returns: string };
             normalizar_papel: { Args: { p_papel: string }; Returns: string };
             nova_versao_orcamento: { Args: { p_orcamento_id: string }; Returns: string };

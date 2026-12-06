@@ -204,8 +204,8 @@ export const InsightsPanelPage = () => {
 
     const ownerPerformance = useMemo(
         () =>
-            [...resumo.porResponsavel]
-                .sort((a, b) => b.valor - a.valor)
+            // Já vem na ordem de quem mais vendeu (porDesempenhoDeVendas).
+            resumo.porResponsavel
                 .slice(0, 8)
                 .map((linha) => ({
                     owner: linha.nome,
@@ -308,7 +308,7 @@ export const InsightsPanelPage = () => {
                         prefix={<CalendarOutlined style={{ color: "#0f766e" }} />}
                         accentColor="#0f766e"
                         valueStyle={{ color: "#115e59" }}
-                        subtitle={`${metrics.lateTasks} atrasadas para tratar agora`}
+                        subtitle={`${contar(metrics.lateTasks, "atrasada", "atrasadas")} para tratar agora`}
                     />
                 </Col>
             </Row>
@@ -348,9 +348,9 @@ export const InsightsPanelPage = () => {
                                     },
                                 },
                                 {
-                                    title: "Valor",
+                                    title: "Vendido",
                                     className: "crm-nowrap",
-                                    dataIndex: "valor",
+                                    dataIndex: "valorGanho",
                                     width: 130,
                                     render: (value: number) => formatCurrencyBRL(value, "R$ 0,00"),
                                 },

@@ -6,9 +6,9 @@ import {
     RiseOutlined,
 } from "@ant-design/icons";
 import { useList, type CrudFilter } from "@refinedev/core";
-import { Alert, Col, Progress, Row, Skeleton, Space, Table, Tag, Typography } from "antd";
+import { Alert, Col, Progress, Row, Select, Skeleton, Space, Table, Tag, Typography } from "antd";
 import dayjs from "dayjs";
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router";
 import { Button, Card, EmptyState, StatCard } from "../../components/ui";
 import { ListaNegociosSaude } from "../../components/saude/lista-negocios-saude";
@@ -130,6 +130,36 @@ export const DashboardPage = () => {
         queryOptions: { retry: false, enabled: !isLoadingAccess },
     });
 
+    // Funil exibido no cartão "Funil de vendas": o mesmo escolhido no Kanban
+    // (mesma chave). Antes as etapas de todos os funis vinham misturadas —
+    // "Novo Lead" do Vendas e "Novo Lead" do Pós-venda, um embaixo do outro.
+    const { query: pipelinesQuery } = useList<{ id: string; nome?: string | null }>({
+        resource: "pipelines",
+        pagination: { mode: "off" },
+        filters: [{ field: "ativo", operator: "eq", value: true }],
+        sorters: [{ field: "ordem", order: "asc" }],
+        queryOptions: { retry: false },
+    });
+    const funis = useMemo(() => (pipelinesQuery?.data?.data ?? []).filter((p) => p?.id), [pipelinesQuery?.data?.data]);
+    const chaveDoFunil = `crm_pipeline_${tenantId || "default"}`;
+    const [funilEscolhido, setFunilEscolhido] = useState<string | undefined>(undefined);
+    useEffect(() => {
+        try {
+            setFunilEscolhido(window.localStorage.getItem(chaveDoFunil) ?? undefined);
+        } catch {
+            // sem armazenamento local: fica o primeiro funil
+        }
+    }, [chaveDoFunil]);
+    const funilAtivo = funis.find((p) => String(p.id) === funilEscolhido)?.id ?? funis[0]?.id;
+    const escolherFunil = (id: string) => {
+        setFunilEscolhido(id);
+        try {
+            window.localStorage.setItem(chaveDoFunil, id);
+        } catch {
+            // a escolha vale só nesta visita
+        }
+    };
+
     const etapas = stagesQuery?.data?.data;
     const resumo = useMemo(() => resumirFunil(kpiQuery?.data?.data, etapas), [kpiQuery?.data?.data, etapas]);
     const etapasPorId = useMemo(() => indexarEtapas(etapas), [etapas]);
@@ -145,7 +175,15 @@ export const DashboardPage = () => {
     }, [metasQuery?.data?.data, realizadoQuery?.data?.data]);
 
     const ticketMedio = resumo.ganhos > 0 ? resumo.valorGanho / resumo.ganhos : 0;
-    const maxFunil = Math.max(...resumo.porEtapa.map((e) => e.total), 1);
+    // Com um funil só (ou sem a tabela de funis) mostra tudo, como antes.
+    // Negócio antigo sem etapa conhecida aparece no primeiro funil.
+    const etapasDoFunil =
+        funis.length > 1 && funilAtivo
+            ? resumo.porEtapa.filter((e) =>
+                  e.pipelineId ? String(e.pipelineId) === String(funilAtivo) : String(funilAtivo) === String(funis[0]?.id),
+              )
+            : resumo.porEtapa;
+    const maxFunil = Math.max(...etapasDoFunil.map((e) => e.total), 1);
     const topResponsaveis = resumo.porResponsavel.slice(0, 5);
     const recentes = recentesQuery?.data?.data ?? [];
 
@@ -278,19 +316,31 @@ export const DashboardPage = () => {
                             style={{ borderRadius: 14 }}
                             bodyStyle={{ padding: "16px 22px 20px" }}
                             extra={
-                                <Button size="small" onClick={() => navigate("/clientes")}>
-                                    Ver pipeline
-                                </Button>
+                                <Space size={8}>
+                                    {funis.length > 1 ? (
+                                        <Select
+                                            size="small"
+                                            aria-label="Funil exibido"
+                                            value={funilAtivo ? String(funilAtivo) : undefined}
+                                            onChange={escolherFunil}
+                                            options={funis.map((p) => ({ value: String(p.id), label: p.nome || "Funil" }))}
+                                            style={{ minWidth: 140 }}
+                                        />
+                                    ) : null}
+                                    <Button size="small" onClick={() => navigate("/clientes")}>
+                                        Ver pipeline
+                                    </Button>
+                                </Space>
                             }
                         >
-                            {resumo.porEtapa.length === 0 ? (
+                            {etapasDoFunil.length === 0 ? (
                                 <EmptyState
                                     title="Nenhum lead ainda"
                                     description="Cadastre o primeiro lead para acompanhar o funil."
                                 />
                             ) : (
                                 <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-                                    {resumo.porEtapa.map((etapa) => {
+                                    {etapasDoFunil.map((etapa) => {
                                         const cor = etapa.cor || CORES_DESFECHO[etapa.desfecho];
                                         const pct = (etapa.total / maxFunil) * 100;
                                         return (
@@ -379,9 +429,9 @@ export const DashboardPage = () => {
                                         ),
                                     },
                                     {
-                                        title: "Valor",
+                                        title: "Vendido",
                                         className: "crm-nowrap",
-                                        dataIndex: "valor",
+                                        dataIndex: "valorGanho",
                                         width: 120,
                                         render: (v: number) => <Text strong>{formatCurrencyBRL(v, "R$ 0")}</Text>,
                                     },
@@ -541,7 +591,7 @@ export const DashboardPage = () => {
                                         {progressoMeta >= 100 ? (
                                             <Tag color="success" style={{ borderRadius: 6 }}><FireOutlined /> Meta batida!</Tag>
                                         ) : usarQuantidade ? (
-                                            <>Faltam <b>{Math.max(metaDoMes.alvoQtd - metaDoMes.feitoQtd, 0)}</b> vendas para a meta</>
+                                            <>Faltam <b>{contar(Math.max(metaDoMes.alvoQtd - metaDoMes.feitoQtd, 0), "venda", "vendas")}</b> para a meta</>
                                         ) : (
                                             <>Faltam <b>{formatCurrencyBRL(Math.max(metaDoMes.alvoValor - metaDoMes.feitoValor, 0), "R$ 0")}</b></>
                                         )}

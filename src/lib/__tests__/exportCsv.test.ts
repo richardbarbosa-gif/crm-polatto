@@ -29,3 +29,14 @@ describe("rowsToCsv — injeção de fórmula no export", () => {
         expect(linha).toBe("Maria Souza;-150;maria@teste.com");
     });
 });
+
+describe("rowsToCsv — números no formato do Excel em português", () => {
+    it("decimal sai com vírgula e no máximo 2 casas; inteiro fica igual", () => {
+        const csv = rowsToCsv([{ taxa: 33.33333333333333, valor: 1234.56, qtd: 3, lucro: -12.5 }]);
+        expect(linhas(csv)[1]).toBe("33,33;1234,56;3;-12,5");
+    });
+
+    it("decimal negativo não é tratado como fórmula", () => {
+        expect(linhas(rowsToCsv([{ roi: -0.75 }]))[1]).toBe("-0,75");
+    });
+});

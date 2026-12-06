@@ -1,6 +1,6 @@
 import dayjs, { type Dayjs } from "dayjs";
 import { normalizeText, parseCurrencyLikeValue } from "./formatters";
-import { classificarDesfecho, valorDoLead, type EtapaFunil } from "./pipelineMetrics";
+import { classificarDesfecho, porDesempenhoDeVendas, valorDoLead, type EtapaFunil } from "./pipelineMetrics";
 import type { TaskExecutionStatus } from "./taskExecutionStatus";
 
 export interface InsightClienteRecord {
@@ -167,7 +167,7 @@ export const buildOwnerPerformance = (
         map.set(key, current);
     });
 
-    return Array.from(map.values()).sort((first, second) => second.valor - first.valor);
+    return Array.from(map.values()).sort(porDesempenhoDeVendas);
 };
 
 export const getTaskSituation = (dueDate?: string | null, now = dayjs(), executionStatus: TaskExecutionStatus = "pendente"): TaskSituation => {
