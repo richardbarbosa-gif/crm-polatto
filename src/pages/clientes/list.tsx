@@ -11,6 +11,7 @@ import { TaskFormModal, type TaskContextData } from "../../components/modal/agen
 import { useCrmAccess } from "../../hooks/useCrmAccess";
 import { useRealtimeNegocios } from "../../hooks/useRealtimeNegocios";
 import { chaveDeEtapa, formatPercentBR } from "../../lib/formatters";
+import { ordemComNovaEtapa } from "../../lib/etapasFunil";
 import { buildKpiFilters, buildLeadFilters } from "../../lib/leadFilters";
 import { buildLeadCountByStageId, buildStagesVisiveis, type KpiRow } from "../../lib/kanbanStages";
 import {
@@ -631,7 +632,7 @@ export const ClienteList = () => {
                 0,
             );
 
-            await createStage({
+            const criada = await createStage({
                 resource: "pipeline_stages",
                 values: {
                     tenant_id: tenantId || undefined,
@@ -642,6 +643,21 @@ export const ClienteList = () => {
                 },
                 successNotification: false,
             });
+
+            // Mesma regra das Configurações: a coluna nova entra antes das
+            // etapas de ganho/perda (não depois de "Perdido").
+            const novaId = (criada?.data as { id?: string | number } | undefined)?.id;
+            if (pipelineAtivo && novaId != null) {
+                const doFunil = manageableStages.filter(
+                    (s) => s.persisted && s.id != null && String(s.pipeline_id ?? "") === String(pipelineAtivo),
+                ) as Array<{ id: string | number; ordem?: number; ganho?: boolean; perdido?: boolean }>;
+                const { error: erroOrdem } = await supabaseClient.rpc("reordenar_etapas", {
+                    p_pipeline_id: String(pipelineAtivo),
+                    p_ids: ordemComNovaEtapa(doFunil, novaId).map(Number),
+                });
+                // Sem a RPC (banco sem a migration 26) a coluna fica no fim: nada se perde.
+                void erroOrdem;
+            }
 
             message.success(`Coluna "${nome}" criada com sucesso.`);
             setNewStageName("");

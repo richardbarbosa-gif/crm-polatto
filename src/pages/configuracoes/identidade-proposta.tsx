@@ -5,7 +5,8 @@ import { Button, RecursoIndisponivel } from "../../components/ui";
 import { useTenant } from "../../contexts/tenant";
 import { useCrmAccess } from "../../hooks/useCrmAccess";
 import { regraCpfCnpj, somenteDigitos } from "../../lib/documentos";
-import { formatCpfCnpj } from "../../lib/formatters";
+import { formatCpfCnpj, formatCurrencyBRL } from "../../lib/formatters";
+import { calcularOrcamento } from "../../lib/orcamentos/calculo";
 import {
     LOGO_MAX_BYTES,
     baixarArquivo,
@@ -76,6 +77,25 @@ const paraForm = (identidade: EmpresaIdentidade | null): ValoresForm =>
 const vazioParaNulo = (valor?: string | null) => (valor && valor.trim() ? valor.trim() : null);
 
 /** Prévia em miniatura da folha da proposta, com as cores e o logo atuais. */
+/**
+ * Orçamento de exemplo: o mesmo na prévia da tela e no PDF de exemplo
+ * (antes a prévia mostrava um total fixo diferente do PDF).
+ */
+const ITENS_EXEMPLO = [
+    { descricao: "Produto principal", detalhes: "Detalhes técnicos, garantia e prazo", unidade: "un", quantidade: 10, valorUnitario: 1234.56, descontoTipo: "percentual" as const, descontoValor: 10 },
+    { descricao: "Serviço de instalação", unidade: "serviço", quantidade: 1, valorUnitario: 3500 },
+];
+const DESCONTO_EXEMPLO = { tipo: "percentual" as const, valor: 5 };
+const TOTAL_EXEMPLO = calcularOrcamento(
+    ITENS_EXEMPLO.map((item) => ({
+        quantidade: item.quantidade,
+        valor_unitario: item.valorUnitario,
+        desconto_tipo: item.descontoTipo,
+        desconto_valor: item.descontoValor,
+    })),
+    DESCONTO_EXEMPLO,
+).total;
+
 const PreviaProposta = ({ valores, logoUrl }: { valores: Partial<ValoresForm>; logoUrl: string | null }) => {
     const primaria = hexParaRgb(valores.cor_primaria ?? "");
     const secundaria = hexParaRgb(valores.cor_secundaria ?? "", [242, 169, 0]);
@@ -103,7 +123,7 @@ const PreviaProposta = ({ valores, logoUrl }: { valores: Partial<ValoresForm>; l
                     <div className="orc-previa-rotulo" style={{ color: rgbCss(titulo) }}>
                         Proposta comercial
                     </div>
-                    <strong style={{ fontSize: 15 }}>Nº 2026-0001</strong>
+                    <strong style={{ fontSize: 15 }}>Nº EXEMPLO</strong>
                 </div>
                 <div style={{ background: rgbCss(clarear(primaria, 0.92)), borderLeft: `3px solid ${rgbCss(primaria)}`, borderRadius: 4, padding: "6px 8px" }}>
                     <div className="orc-previa-rotulo" style={{ color: "#6b7280" }}>
@@ -121,7 +141,7 @@ const PreviaProposta = ({ valores, logoUrl }: { valores: Partial<ValoresForm>; l
                 </div>
                 <div className="orc-previa-total" style={{ background: rgbCss(primaria), color: rgbCss(corDeTextoSobre(primaria)), borderLeft: `3px solid ${rgbCss(secundaria)}` }}>
                     <span>TOTAL</span>
-                    <span>R$ 28.544,61</span>
+                    <span>{formatCurrencyBRL(TOTAL_EXEMPLO)}</span>
                 </div>
                 <div style={{ marginTop: "auto", borderTop: "1px solid #e5e7eb", paddingTop: 6, color: "#6b7280" }}>
                     {valores.rodape || "Rodapé da proposta"}
@@ -271,18 +291,15 @@ export const IdentidadePropostaConfig = () => {
                     titulo: "Proposta de exemplo",
                     dataEmissao: hoje,
                     validoAte: somarDias(hoje, v.validade_dias ?? 15),
-                    descontoTipo: "percentual",
-                    descontoValor: 5,
+                    descontoTipo: DESCONTO_EXEMPLO.tipo,
+                    descontoValor: DESCONTO_EXEMPLO.valor,
                     condicoesPagamento: v.condicoes_pagamento || "Condições de pagamento da empresa.",
                     observacoes: v.observacoes_padrao || "Observações padrão da proposta.",
                     vendedorNome: "Nome do consultor",
                     vendedorTelefone: "(11) 97777-6666",
                     vendedorEmail: "consultor@empresa.com.br",
                 },
-                itens: [
-                    { descricao: "Produto principal", detalhes: "Detalhes técnicos, garantia e prazo", unidade: "un", quantidade: 10, valorUnitario: 1234.56, descontoTipo: "percentual", descontoValor: 10 },
-                    { descricao: "Serviço de instalação", unidade: "serviço", quantidade: 1, valorUnitario: 3500 },
-                ],
+                itens: ITENS_EXEMPLO,
                 logo,
             });
             baixarArquivo(blob, "Proposta-exemplo.pdf");

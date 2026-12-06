@@ -1,7 +1,8 @@
-import { DeleteOutlined, EditOutlined, PlusOutlined } from "@ant-design/icons";
+import { ArrowDownOutlined, ArrowUpOutlined, DeleteOutlined, EditOutlined, PlusOutlined } from "@ant-design/icons";
 import { useCreate, useDelete, useList, useUpdate } from "@refinedev/core";
 import {
     Alert,
+    ColorPicker,
     Form,
     Input,
     InputNumber,
@@ -12,6 +13,7 @@ import {
     Switch,
     Table,
     Tag,
+    Tooltip,
     Typography,
     message,
 } from "antd";
@@ -24,6 +26,13 @@ import { rotuloPrazoEtapa } from "../../../lib/saudeNegocio";
 import { supabaseClient } from "../../../utility";
 import type { PipelineRecord, PipelineStageRecord } from "../../../types/db";
 import { getSupabaseErrorMessage } from "../../../lib/supabaseErrors";
+import {
+    COR_DE_ETAPA_VALIDA,
+    CORES_DE_ETAPA,
+    moverEtapa,
+    nomeDeEtapaRepetido,
+    ordemComNovaEtapa,
+} from "../../../lib/etapasFunil";
 
 const { Text } = Typography;
 
@@ -40,7 +49,6 @@ type PipelineFormValues = { nome: string; ordem: number; ativo: boolean };
 type StageFormValues = {
     nome: string;
     cor?: string;
-    ordem: number;
     probabilidade: number;
     ganho: boolean;
     perdido: boolean;
@@ -63,6 +71,7 @@ export const PipelinesConfig = () => {
 
     const [pipelineForm] = Form.useForm<PipelineFormValues>();
     const [isSaving, setIsSaving] = useState(false);
+    const [reordenando, setReordenando] = useState(false);
     const salvandoRef = useRef(false);
     const [stageForm] = Form.useForm<StageFormValues>();
 
@@ -100,6 +109,34 @@ export const PipelinesConfig = () => {
         stages.filter(
             (stage) => String(stage.pipeline_id ?? "") === pipelineId || stage.pipeline_id == null,
         );
+
+    // Só as etapas gravadas NESTE funil (as antigas sem funil não entram na ordem dele).
+    const etapasDoFunil = (pipelineId: string) =>
+        stages.filter((stage) => String(stage.pipeline_id ?? "") === pipelineId);
+
+    const proximaOrdemDeFunil = pipelines.reduce((maior, p) => Math.max(maior, Number(p.ordem ?? 0)), 0) + 1;
+
+    const reordenar = async (pipelineId: string, ids: Array<string | number>) => {
+        const { error } = await supabaseClient.rpc("reordenar_etapas", {
+            p_pipeline_id: pipelineId,
+            p_ids: ids.map(Number),
+        });
+        if (error) throw error;
+    };
+
+    const moverStage = async (pipelineId: string, stage: StageRow, delta: -1 | 1) => {
+        const ids = moverEtapa(etapasDoFunil(pipelineId), stage.id, delta);
+        if (!ids || reordenando) return;
+        setReordenando(true);
+        try {
+            await reordenar(pipelineId, ids);
+            await stagesQuery?.refetch?.();
+        } catch (error) {
+            message.error(getSupabaseErrorMessage(error) || "Não foi possível mudar a ordem da etapa.");
+        } finally {
+            setReordenando(false);
+        }
+    };
 
     const salvarPipeline = async () => {
         if (salvandoRef.current) return;
@@ -158,7 +195,23 @@ export const PipelinesConfig = () => {
                 });
                 message.success("Etapa atualizada.");
             } else {
-                await createRecord({ resource: "pipeline_stages", values: payload });
+                const pipelineId = stageModal.pipelineId;
+                const doFunil = pipelineId ? etapasDoFunil(pipelineId) : [];
+                const ultima = doFunil.reduce((maior, etapa) => Math.max(maior, Number(etapa.ordem ?? 0)), 0);
+                // Grava no fim e depois posiciona antes das etapas de ganho/perda.
+                const criada = await createRecord({
+                    resource: "pipeline_stages",
+                    values: { ...payload, ordem: ultima + 1 },
+                    successNotification: false,
+                });
+                const novaId = (criada?.data as { id?: string | number } | undefined)?.id;
+                if (pipelineId && novaId != null) {
+                    try {
+                        await reordenar(pipelineId, ordemComNovaEtapa(doFunil, novaId));
+                    } catch {
+                        // Sem a RPC (banco sem a migration 26) a etapa fica no fim: nada se perde.
+                    }
+                }
                 message.success("Etapa criada.");
             }
             setStageModal({ open: false, pipelineId: null, editando: null });
@@ -286,7 +339,7 @@ export const PipelinesConfig = () => {
                                               />
                                               <Popconfirm
                                                   title="Remover funil?"
-                                                  description="As etapas vinculadas ficam órfãs (não são apagadas)."
+                                                  description="Só é possível remover um funil sem negócios. As etapas dele são removidas junto."
                                                   okText="Remover"
                                                   cancelText="Cancelar"
                                                   onConfirm={() => excluirPipeline(pipeline)}
@@ -349,7 +402,12 @@ export const PipelinesConfig = () => {
                                                 </Space>
                                             ),
                                         },
-                                        { title: "Ordem", dataIndex: "ordem", width: 80 },
+                                        {
+                                            title: "Posição",
+                                            key: "posicao",
+                                            width: 80,
+                                            render: (_: unknown, __: StageRow, indice: number) => indice + 1,
+                                        },
                                         {
                                             title: "Probabilidade",
                                             dataIndex: "probabilidade",
@@ -373,18 +431,41 @@ export const PipelinesConfig = () => {
                                                   {
                                                       title: "Ações",
                                                       key: "acoes",
-                                                      width: 110,
-                                                      render: (_: unknown, stage: StageRow) => (
-                                                          <Space>
+                                                      width: 170,
+                                                      render: (_: unknown, stage: StageRow, indice: number) => {
+                                                          const doFunil = etapasDoFunil(String(pipeline.id));
+                                                          const ordenavel = String(stage.pipeline_id ?? "") === String(pipeline.id);
+                                                          return (
+                                                          <Space size={2}>
+                                                              <Tooltip title="Subir">
+                                                                  <Button
+                                                                      size="small"
+                                                                      type="text"
+                                                                      icon={<ArrowUpOutlined />}
+                                                                      aria-label={`Subir a etapa ${stage.nome}`}
+                                                                      disabled={!ordenavel || indice === 0 || reordenando}
+                                                                      onClick={() => moverStage(String(pipeline.id), stage, -1)}
+                                                                  />
+                                                              </Tooltip>
+                                                              <Tooltip title="Descer">
+                                                                  <Button
+                                                                      size="small"
+                                                                      type="text"
+                                                                      icon={<ArrowDownOutlined />}
+                                                                      aria-label={`Descer a etapa ${stage.nome}`}
+                                                                      disabled={!ordenavel || indice >= doFunil.length - 1 || reordenando}
+                                                                      onClick={() => moverStage(String(pipeline.id), stage, 1)}
+                                                                  />
+                                                              </Tooltip>
                                                               <Button
                                                                   size="small"
                                                                   type="text"
+                                                                  aria-label={`Editar a etapa ${stage.nome}`}
                                                                   icon={<EditOutlined />}
                                                                   onClick={() => {
                                                                       stageForm.setFieldsValue({
                                                                           nome: stage.nome,
                                                                           cor: stage.cor || undefined,
-                                                                          ordem: stage.ordem ?? 1,
                                                                           probabilidade: stage.probabilidade ?? 0,
                                                                           ganho: Boolean(stage.ganho),
                                                                           perdido: Boolean(stage.perdido),
@@ -407,11 +488,13 @@ export const PipelinesConfig = () => {
                                                                       size="small"
                                                                       type="text"
                                                                       danger
+                                                                      aria-label={`Remover a etapa ${stage.nome}`}
                                                                       icon={<DeleteOutlined />}
                                                                   />
                                                               </Popconfirm>
                                                           </Space>
-                                                      ),
+                                                          );
+                                                      },
                                                   },
                                               ]
                                             : []),
@@ -441,7 +524,7 @@ export const PipelinesConfig = () => {
                     >
                         <Input placeholder="Ex.: Vendas, Pós-venda, Renovação" />
                     </Form.Item>
-                    <Form.Item label="Ordem" name="ordem" initialValue={1}>
+                    <Form.Item label="Ordem" name="ordem" initialValue={proximaOrdemDeFunil}>
                         <InputNumber min={1} style={{ width: "100%" }} />
                     </Form.Item>
                     <Form.Item label="Ativo" name="ativo" valuePropName="checked" initialValue={true}>
@@ -460,19 +543,57 @@ export const PipelinesConfig = () => {
                 confirmLoading={isSaving}
                 destroyOnHidden
             >
-                <Form form={stageForm} layout="vertical">
+                <Form
+                    form={stageForm}
+                    layout="vertical"
+                    // Ganho e perda são exclusivos: marcar um desmarca o outro.
+                    onValuesChange={(mudou: Partial<StageFormValues>) => {
+                        if (mudou.ganho) stageForm.setFieldValue("perdido", false);
+                        if (mudou.perdido) stageForm.setFieldValue("ganho", false);
+                    }}
+                >
                     <Form.Item
                         label="Nome da etapa"
                         name="nome"
-                        rules={[{ required: true, message: "Informe o nome da etapa." }]}
+                        rules={[
+                            { required: true, whitespace: true, message: "Informe o nome da etapa." },
+                            {
+                                validator: (_, valor?: string) =>
+                                    valor &&
+                                    stageModal.pipelineId &&
+                                    nomeDeEtapaRepetido(
+                                        etapasDoFunil(stageModal.pipelineId),
+                                        valor,
+                                        stageModal.editando?.id,
+                                    )
+                                        ? Promise.reject(new Error("Já existe uma etapa com esse nome neste funil."))
+                                        : Promise.resolve(),
+                            },
+                        ]}
                     >
-                        <Input placeholder="Ex.: Proposta enviada" />
+                        <Input placeholder="Ex.: Proposta enviada" maxLength={60} />
                     </Form.Item>
-                    <Form.Item label="Cor (hex)" name="cor">
-                        <Input placeholder="#5d9cec" maxLength={7} />
-                    </Form.Item>
-                    <Form.Item label="Ordem" name="ordem" initialValue={1}>
-                        <InputNumber min={1} style={{ width: "100%" }} />
+                    <Form.Item
+                        label="Cor"
+                        name="cor"
+                        initialValue={CORES_DE_ETAPA[0]}
+                        getValueFromEvent={(cor: { toHexString: () => string }) => cor.toHexString()}
+                        rules={[
+                            {
+                                validator: (_, valor?: string) =>
+                                    !valor || COR_DE_ETAPA_VALIDA.test(valor)
+                                        ? Promise.resolve()
+                                        : Promise.reject(new Error("Escolha uma cor na paleta.")),
+                            },
+                        ]}
+                        extra="A ordem das etapas muda pelas setas na lista. Etapa nova entra antes das etapas de ganho e de perda."
+                    >
+                        <ColorPicker
+                            format="hex"
+                            disabledAlpha
+                            showText
+                            presets={[{ label: "Sugestões", colors: CORES_DE_ETAPA }]}
+                        />
                     </Form.Item>
                     <Form.Item
                         label="Probabilidade de fechamento (%)"

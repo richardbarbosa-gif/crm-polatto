@@ -27,12 +27,23 @@ const shouldReport = (message: string): boolean => {
     return true;
 };
 
+/**
+ * Rejeição de validação de formulário do antd (validateFields): o campo já
+ * mostra o erro para o usuário — não é falha do sistema. E o objeto traz os
+ * VALORES do formulário (nome, telefone…), que não podem ir para o log.
+ */
+export const ehValidacaoDeFormulario = (error: unknown): boolean =>
+    typeof error === "object" &&
+    error !== null &&
+    Array.isArray((error as { errorFields?: unknown }).errorFields);
+
 export const reportError = (
     error: unknown,
     origin: ErrorOrigin = "manual",
     context: Record<string, unknown> = {},
 ): void => {
     try {
+        if (ehValidacaoDeFormulario(error)) return;
         const message =
             error instanceof Error
                 ? error.message

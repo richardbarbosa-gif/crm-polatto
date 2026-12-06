@@ -228,6 +228,11 @@ psql -v ON_ERROR_STOP=1 -q -f "$REPO_DIR/database/migrations/2026-11-18_25_model
 echo "==> Suíte 20: modelos de mensagem pelo ramo da empresa (migration 25)"
 psql -v ON_ERROR_STOP=1 -f "$REPO_DIR/database/tests/20_teste_modelos_mensagem_por_ramo.sql"
 
+echo "==> Suíte 21: funis e etapas consistentes (migration 26)"
+psql -v ON_ERROR_STOP=1 -f "$REPO_DIR/database/tests/21_teste_funis_e_etapas.sql"
+echo "==> Suíte 22: campo customizado com chave única (migration 27)"
+psql -v ON_ERROR_STOP=1 -f "$REPO_DIR/database/tests/22_teste_campos_customizados.sql"
+
 # ---------------------------------------------------------------------
 # FASE 2 — BANCO NOVO (instalação do zero / reconstrução de produção):
 # 00..N, virada (clientes -> view) e 01 + 10 em diante de novo.

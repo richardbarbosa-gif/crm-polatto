@@ -1,6 +1,7 @@
+import { useList } from "@refinedev/core";
 import { Form, Input, InputNumber, Select, Switch, Tag } from "antd";
 import { useCrmAccess } from "../../../hooks/useCrmAccess";
-import { normalizeText } from "../../../lib/formatters";
+import { chaveDeNomeDeCampo, gerarChaveDeCampo } from "../../../lib/camposCustomizados";
 import type { CustomFieldRecord } from "../../../types/db";
 import { ConfigCrudTable } from "./config-crud-table";
 
@@ -24,12 +25,22 @@ const ENTIDADE_LABELS: Record<string, string> = {
     organizacao: "Organização",
 };
 
-const gerarChave = (label: string): string =>
-    normalizeText(label).replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
-
 export const CustomFieldsConfig = () => {
     const { canDeleteRecords } = useCrmAccess();
     const [form] = Form.useForm();
+
+    // Mesma consulta da tabela (cache compartilhado): nomes e chaves já usados.
+    const { query } = useList<CustomFieldRecord>({
+        resource: "custom_fields",
+        pagination: { mode: "off" },
+        sorters: [{ field: "ordem", order: "asc" }],
+    });
+    const existentes = ((query?.data?.data as CustomFieldRecord[]) || []).filter(Boolean);
+    const proximaOrdem = existentes.reduce((maior, campo) => Math.max(maior, Number(campo.ordem ?? 0)), 0) + 1;
+    const daEntidade = (entidade: unknown, ignorarId?: string | number | null) =>
+        existentes.filter(
+            (campo) => campo.entidade === entidade && String(campo.id) !== String(ignorarId ?? ""),
+        );
 
     return (
         <ConfigCrudTable<CustomFieldRecord>
@@ -77,30 +88,73 @@ export const CustomFieldsConfig = () => {
                 obrigatorio: Boolean(record.obrigatorio),
                 ativo: record.ativo !== false,
             })}
-            fromFormValues={(values, editando) => ({
-                ...values,
-                chave: editando?.chave || gerarChave(String(values.label || "")),
-                opcoes: Array.isArray(values.opcoes) ? values.opcoes : [],
-            })}
-            renderFormItems={() => (
+            fromFormValues={(values, editando) => {
+                const editandoCampo = editando as CustomFieldRecord | null;
+                // Na edição, tipo e entidade não mudam (os valores já gravados
+                // ficariam no formato errado ou longe do campo).
+                const entidade = editandoCampo?.entidade ?? values.entidade;
+                const tipo = editandoCampo?.tipo ?? values.tipo;
+                return {
+                    ...values,
+                    entidade,
+                    tipo,
+                    chave:
+                        editandoCampo?.chave ||
+                        gerarChaveDeCampo(
+                            String(values.label || ""),
+                            daEntidade(entidade).map((campo) => campo.chave),
+                        ),
+                    opcoes: Array.isArray(values.opcoes) ? values.opcoes : [],
+                    // Sim/Não sempre tem resposta.
+                    obrigatorio: tipo === "boolean" ? false : Boolean(values.obrigatorio),
+                };
+            }}
+            renderFormItems={(editando) => (
                 <>
                     <Form.Item
                         label="Nome do campo"
                         name="label"
-                        rules={[{ required: true, message: "Informe o nome do campo." }]}
+                        dependencies={["entidade"]}
+                        rules={[
+                            { required: true, whitespace: true, message: "Informe o nome do campo." },
+                            ({ getFieldValue }) => ({
+                                validator: (_, valor?: string) => {
+                                    const entidade = editando?.entidade ?? getFieldValue("entidade");
+                                    const repetido =
+                                        valor &&
+                                        daEntidade(entidade, editando?.id).some(
+                                            (campo) => chaveDeNomeDeCampo(campo.label) === chaveDeNomeDeCampo(valor),
+                                        );
+                                    return repetido
+                                        ? Promise.reject(
+                                              new Error(
+                                                  `Já existe um campo com esse nome em ${ENTIDADE_LABELS[String(entidade)] ?? "esta entidade"} (mesmo que inativo).`,
+                                              ),
+                                          )
+                                        : Promise.resolve();
+                                },
+                            }),
+                        ]}
                     >
-                        <Input placeholder="Ex.: Potência do sistema (kWp)" />
+                        <Input placeholder="Ex.: Potência do sistema (kWp)" maxLength={60} />
                     </Form.Item>
                     <Form.Item
                         label="Entidade"
                         name="entidade"
                         initialValue="negocio"
                         rules={[{ required: true }]}
+                        extra={editando ? "Não muda depois de criado: os valores já preenchidos são deste cadastro." : undefined}
                     >
-                        <Select options={ENTIDADE_OPTIONS} />
+                        <Select options={ENTIDADE_OPTIONS} disabled={Boolean(editando)} />
                     </Form.Item>
-                    <Form.Item label="Tipo" name="tipo" initialValue="texto" rules={[{ required: true }]}>
-                        <Select options={TIPO_OPTIONS} />
+                    <Form.Item
+                        label="Tipo"
+                        name="tipo"
+                        initialValue="texto"
+                        rules={[{ required: true }]}
+                        extra={editando ? "Não muda depois de criado: os valores já preenchidos são deste tipo." : undefined}
+                    >
+                        <Select options={TIPO_OPTIONS} disabled={Boolean(editando)} />
                     </Form.Item>
                     <Form.Item noStyle shouldUpdate={(prev, next) => prev.tipo !== next.tipo}>
                         {({ getFieldValue }) =>
@@ -119,11 +173,27 @@ export const CustomFieldsConfig = () => {
                             ) : null
                         }
                     </Form.Item>
-                    <Form.Item label="Ordem" name="ordem" initialValue={1}>
-                        <InputNumber min={1} style={{ width: "100%" }} />
+                    <Form.Item
+                        label="Ordem"
+                        name="ordem"
+                        initialValue={proximaOrdem}
+                        tooltip="Posição do campo no formulário (menor aparece primeiro)."
+                    >
+                        <InputNumber min={1} precision={0} style={{ width: "100%" }} />
                     </Form.Item>
-                    <Form.Item label="Obrigatório" name="obrigatorio" valuePropName="checked" initialValue={false}>
-                        <Switch />
+                    <Form.Item noStyle shouldUpdate={(prev, next) => prev.tipo !== next.tipo}>
+                        {({ getFieldValue }) =>
+                            (editando?.tipo ?? getFieldValue("tipo")) === "boolean" ? null : (
+                                <Form.Item
+                                    label="Obrigatório"
+                                    name="obrigatorio"
+                                    valuePropName="checked"
+                                    initialValue={false}
+                                >
+                                    <Switch />
+                                </Form.Item>
+                            )
+                        }
                     </Form.Item>
                     <Form.Item label="Ativo" name="ativo" valuePropName="checked" initialValue={true}>
                         <Switch />

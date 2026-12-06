@@ -2002,6 +2002,7 @@ export type Database = {
             provisionar_tenant: { Args: { p_nome_empresa: string; p_segmento?: string | null }; Returns: string };
             registrar_documento_lead: { Args: { p_cliente_id: string; p_tipo: string; p_nome_arquivo: string; p_caminho_storage: string; p_tamanho_bytes: number }; Returns: Json };
             registrar_erro_cliente: { Args: { p_mensagem: string; p_stack?: string | null; p_url?: string | null; p_user_agent?: string | null; p_origem?: string | null; p_contexto?: Json | null }; Returns: undefined };
+            reordenar_etapas: { Args: { p_pipeline_id: string; p_ids: number[] }; Returns: undefined };
             requisicao_api_publica: { Args: Record<PropertyKey, never>; Returns: boolean };
             restaurar_registro: { Args: { p_tabela: string; p_id: string }; Returns: boolean };
             rotulo_temperatura: { Args: { p_valor: string }; Returns: string };

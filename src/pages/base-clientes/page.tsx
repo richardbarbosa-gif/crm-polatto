@@ -73,12 +73,15 @@ export const BaseClientesPage = () => {
             // Etapas marcadas como ganho (podem não ter "fechado" no nome).
             const { data: etapas, error: erroEtapas } = await supabaseClient
                 .from("pipeline_stages")
-                .select("id,ganho")
+                .select("id,nome,ganho")
                 .eq("ganho", true);
             // Sem as etapas de ganho o filtro abaixo deixaria de fora clientes
             // fechados em etapa de outro nome: melhor avisar do que listar pela metade.
             if (erroEtapas) throw erroEtapas;
-            const idsGanho = ((etapas ?? []) as Array<{ id: string | number }>).map((e) => String(e.id));
+            const etapasGanho = (etapas ?? []) as Array<{ id: string | number; nome?: string | null }>;
+            const idsGanho = etapasGanho.map((e) => String(e.id));
+            // Nome atual da etapa (o status gravado fica velho se a etapa for renomeada).
+            const nomeDaEtapa = new Map(etapasGanho.map((e) => [String(e.id), e.nome ?? null]));
             const filtroGanho = [
                 "status.ilike.%fechado%",
                 "status.ilike.%ganho%",
@@ -104,7 +107,14 @@ export const BaseClientesPage = () => {
             // Antes o filtro final exigia status EXATAMENTE "fechado": clientes
             // em etapas como "Ganho" ou "Venda fechada" vinham do banco e eram
             // descartados aqui — nunca apareciam na base de clientes.
-            setClientesFechados(registros.filter((record) => !textoIndicaPerda(record.status)));
+            setClientesFechados(
+                registros
+                    .filter((record) => !textoIndicaPerda(record.status))
+                    .map((record) => ({
+                        ...record,
+                        status: (record.stage_id != null ? nomeDaEtapa.get(String(record.stage_id)) : null) ?? record.status,
+                    })),
+            );
         } catch (error: unknown) {
             setClientesFechados([]);
             setErrorMessage((error as { message?: string })?.message || "Falha ao carregar a base de clientes.");

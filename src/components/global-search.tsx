@@ -5,6 +5,7 @@ import { useList, useGo, type CrudFilter } from "@refinedev/core";
 import { useCrmAccess } from "../hooks/useCrmAccess";
 import { filtroBuscaSemAcento } from "../lib/buscaSemAcento";
 import { sanitizarBusca } from "../lib/leadFilters";
+import { indexarEtapas } from "../lib/pipelineMetrics";
 
 const { Text } = Typography;
 
@@ -13,6 +14,7 @@ type LeadEncontrado = {
     nome?: string | null;
     telefone?: string | null;
     status?: string | null;
+    stage_id?: string | number | null;
     responsavel?: string | null;
 };
 type OrganizacaoEncontrada = {
@@ -112,9 +114,19 @@ export const GlobalSearch = ({ open, setOpen }: { open: boolean; setOpen: (v: bo
         resource: "clientes",
         pagination: { pageSize: 5 },
         filters: filtrosDeLeads,
-        meta: { select: "id,nome,telefone,status,responsavel" },
+        meta: { select: "id,nome,telefone,status,stage_id,responsavel" },
         queryOptions: { enabled: buscaAtiva },
     });
+
+    // Nome ATUAL da etapa: o status gravado no negócio guarda o nome da
+    // época em que ele entrou na etapa e fica velho se a etapa for renomeada.
+    const { query: etapasQuery } = useList<{ id: string | number; nome?: string | null }>({
+        resource: "pipeline_stages",
+        pagination: { mode: "off" },
+        sorters: [{ field: "ordem", order: "asc" }],
+        queryOptions: { enabled: buscaAtiva, retry: false },
+    });
+    const etapasPorId = useMemo(() => indexarEtapas(etapasQuery?.data?.data), [etapasQuery?.data?.data]);
 
     const { query: organizacoesQuery } = useList<OrganizacaoEncontrada>({
         resource: "organizacoes",
@@ -144,7 +156,7 @@ export const GlobalSearch = ({ open, setOpen }: { open: boolean; setOpen: (v: bo
             tipo: "lead" as const,
             titulo: item.nome || "Sem nome",
             subtitulo: item.telefone || "Sem telefone",
-            status: item.status ?? undefined,
+            status: (item.stage_id != null ? etapasPorId.get(String(item.stage_id))?.nome : null) ?? item.status ?? undefined,
             responsavel: item.responsavel ?? undefined,
             destino: `/clientes/show/${item.id}`,
         })),

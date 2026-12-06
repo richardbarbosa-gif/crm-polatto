@@ -1,6 +1,7 @@
 import { DatePicker, Form, Input, InputNumber, Select, Switch, Typography } from "antd";
 import dayjs from "dayjs";
 import type { CustomFieldRecord } from "../types/db";
+import { formatarNumeroDeCampo } from "../lib/camposCustomizados";
 
 const { Text } = Typography;
 
@@ -43,7 +44,8 @@ export const CustomFieldsForm = ({ campos, titulo = "Informações adicionais" }
                 if (campo.tipo === "numero") {
                     return (
                         <Form.Item key={campo.id} label={campo.label} name={name} rules={rules}>
-                            <InputNumber style={{ width: "100%" }} placeholder={campo.label} />
+                            {/* Vírgula decimal: "7,5" virava 75 com o separador padrão (ponto). */}
+                            <InputNumber style={{ width: "100%" }} placeholder={campo.label} decimalSeparator="," />
                         </Form.Item>
                     );
                 }
@@ -77,9 +79,11 @@ export const CustomFieldsForm = ({ campos, titulo = "Informações adicionais" }
                             label={campo.label}
                             name={name}
                             valuePropName="checked"
-                            rules={rules}
+                            // Sim/Não sempre tem resposta: "obrigatório" impedia salvar com "Não"
+                            // sem antes ligar e desligar a chave.
+                            initialValue={false}
                         >
-                            <Switch />
+                            <Switch checkedChildren="Sim" unCheckedChildren="Não" />
                         </Form.Item>
                     );
                 }
@@ -119,6 +123,8 @@ export const CustomFieldsView = ({ campos, dadosExtras }: CustomFieldsViewProps)
                 } else if (campo.tipo === "data") {
                     const data = dayjs(String(valor));
                     exibicao = data.isValid() ? data.format("DD/MM/YYYY") : String(valor);
+                } else if (campo.tipo === "numero") {
+                    exibicao = formatarNumeroDeCampo(valor);
                 } else {
                     exibicao = String(valor);
                 }
