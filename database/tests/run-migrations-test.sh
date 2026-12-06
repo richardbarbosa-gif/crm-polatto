@@ -232,6 +232,11 @@ echo "==> Suíte 21: funis e etapas consistentes (migration 26)"
 psql -v ON_ERROR_STOP=1 -f "$REPO_DIR/database/tests/21_teste_funis_e_etapas.sql"
 echo "==> Suíte 22: campo customizado com chave única (migration 27)"
 psql -v ON_ERROR_STOP=1 -f "$REPO_DIR/database/tests/22_teste_campos_customizados.sql"
+# A 23 roda de novo no meio da fase 1 (acima) e recria a busca sem a linha
+# de números: a 28 roda de novo antes da suíte dela.
+psql -v ON_ERROR_STOP=1 -q -f "$REPO_DIR/database/migrations/2026-12-06_28_busca_por_numeros.sql" >/dev/null 2>&1
+echo "==> Suíte 23: busca por telefone, CPF e CNPJ só com números (migration 28)"
+psql -v ON_ERROR_STOP=1 -f "$REPO_DIR/database/tests/23_teste_busca_por_numeros.sql"
 
 # ---------------------------------------------------------------------
 # FASE 2 — BANCO NOVO (instalação do zero / reconstrução de produção):

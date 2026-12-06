@@ -20,6 +20,20 @@ type ColunasDuplicata = {
     telefone?: string;
     documento?: string;
     email?: string;
+    /**
+     * Coluna de busca (busca_sem_acento) da fonte, que guarda o telefone só
+     * com números (migration 28). Com ela, o telefone também é comparado
+     * pelos dígitos: acha o cadastro antigo gravado num formato que as
+     * variantes não preveem ("11 91234-5678", "+55 11 91234 5678").
+     */
+    busca?: string;
+};
+
+/** Dígitos do telefone brasileiro sem o 55 (10 ou 11), ou null se não for um. */
+const digitosDoTelefoneBR = (telefone?: string | null): string | null => {
+    const digitos = (telefone ?? "").replace(/\D/g, "");
+    const semPais = (digitos.length === 12 || digitos.length === 13) && digitos.startsWith("55") ? digitos.slice(2) : digitos;
+    return semPais.length === 10 || semPais.length === 11 ? semPais : null;
 };
 
 /**
@@ -41,6 +55,8 @@ export const montarFiltroDuplicata = (
 
     const telefones = variantesTelefone(telefone);
     if (telefones.length) condicoes.push(`${colTelefone}.in.${lista(telefones)}`);
+    const digitosTelefone = colunas.busca ? digitosDoTelefoneBR(telefone) : null;
+    if (digitosTelefone) condicoes.push(`${colunas.busca}.ilike.${valorPostgrest(`*${digitosTelefone}*`)}`);
 
     const documentos = variantesDocumento(documento);
     if (documentos.length) condicoes.push(`${colDocumento}.in.${lista(documentos)}`);

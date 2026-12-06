@@ -89,7 +89,12 @@ export const HistoricoPage = () => {
         resource: "clientes",
         pagination: { currentPage: pagina, pageSize: PAGE_SIZE },
         filters: serverFilters,
-        sorters: [{ field: "created_at", order: "desc" }],
+        // Mais recente no topo pela data em que FECHOU (antes era a de
+        // criação: um negócio criado em março e ganho hoje ia para o fim).
+        sorters: [
+            { field: "data_fechamento", order: "desc" },
+            { field: "created_at", order: "desc" },
+        ],
         queryOptions: { enabled: !isLoadingAccess && etapasProntas, retry: false },
     });
 
@@ -238,7 +243,7 @@ export const HistoricoPage = () => {
                         title="Total ganhos"
                         value={kpis.totalGanhos}
                         accentColor="#10b981"
-                        subtitle="negócios fechados"
+                        subtitle={kpis.totalGanhos === 1 ? "negócio fechado" : "negócios fechados"}
                     />
                 </Col>
                 <Col xs={24} sm={8}>
@@ -246,7 +251,7 @@ export const HistoricoPage = () => {
                         title="Total perdidos"
                         value={kpis.totalPerdidos}
                         accentColor="#ef4444"
-                        subtitle="negócios perdidos"
+                        subtitle={kpis.totalPerdidos === 1 ? "negócio perdido" : "negócios perdidos"}
                     />
                 </Col>
                 <Col xs={24} sm={8}>
@@ -304,9 +309,10 @@ export const HistoricoPage = () => {
                             {
                                 title: "Status",
                                 dataIndex: "status",
+                                // Nome ATUAL da etapa (renomear a etapa não muda o texto gravado).
                                 render: (value: string | null, registro) => (
                                     <Tag color={desfechoDe(registro) === "perdido" ? "red" : "green"}>
-                                        {value || "—"}
+                                        {(registro.stage_id != null ? etapasPorId.get(String(registro.stage_id))?.nome : null) ?? value ?? "—"}
                                     </Tag>
                                 ),
                             },
@@ -318,9 +324,9 @@ export const HistoricoPage = () => {
                                     typeof value === "string" && value.trim() ? value : "—",
                             },
                             {
-                                title: "Criado em",
+                                title: "Fechado em",
                                 className: "crm-nowrap",
-                                dataIndex: "created_at",
+                                dataIndex: "data_fechamento",
                                 responsive: ["md"],
                                 render: (value: string | null) => formatDateBR(value),
                             },

@@ -19,7 +19,7 @@ import { useTenant } from "../../contexts/tenant";
 import { useCrmAccess } from "../../hooks/useCrmAccess";
 import { formatCpfCnpj, formatDateBR } from "../../lib/formatters";
 import { useBuscaNoServidor } from "../../hooks/useBuscaNoServidor";
-import { exibirTelefone, regraCpfCnpj } from "../../lib/documentos";
+import { exibirTelefone, formatarTelefoneBR, regraCpfCnpj, validarTelefone } from "../../lib/documentos";
 import { montarFiltroDuplicata } from "../../lib/duplicatas";
 import { getSupabaseErrorMessage, isSupabaseMissingRelation } from "../../lib/supabaseErrors";
 import { supabaseClient } from "../../utility";
@@ -104,7 +104,7 @@ export const OrganizacoesPage = () => {
             site: org.site || undefined,
             setor: org.setor || undefined,
             tamanho: org.tamanho || undefined,
-            telefone: org.telefone || undefined,
+            telefone: exibirTelefone(org.telefone) || undefined,
             email: org.email || undefined,
             dados_extras: dadosExtrasParaFormulario(
                 org.dados_extras as Record<string, unknown> | undefined,
@@ -144,7 +144,12 @@ export const OrganizacoesPage = () => {
 
     const salvar = async () => {
         if (salvandoRef.current) return;
-        const values = await form.validateFields();
+        let values: OrganizacaoFormValues;
+        try {
+            values = await form.validateFields();
+        } catch {
+            return; // campos inválidos: o formulário já mostra o erro em cada um
+        }
         salvandoRef.current = true;
         setIsSaving(true);
         try {
@@ -162,6 +167,10 @@ export const OrganizacoesPage = () => {
                 : dadosExtras;
             const payload = {
                 ...limpo,
+                razao_social: values.razao_social.trim(),
+                nome_fantasia: values.nome_fantasia?.trim() || null,
+                // (11) 91234-5678 para número do Brasil; com "+" (exterior), como digitado.
+                telefone: exibirTelefone(values.telefone) || null,
                 ...(Object.keys(dadosExtrasFinais).length ? { dados_extras: dadosExtrasFinais } : {}),
                 tenant_id: tenantId || undefined,
             };
@@ -237,7 +246,7 @@ export const OrganizacoesPage = () => {
 
             <Card bordered={false} className="crm-card">
                 <Input.Search
-                    placeholder="Buscar por nome, razão social, CNPJ ou setor"
+                    placeholder="Buscar por nome, razão social, CNPJ, telefone ou setor"
                     allowClear
                     value={busca}
                     onChange={(e) => setBusca(e.target.value)}
@@ -346,7 +355,7 @@ export const OrganizacoesPage = () => {
                     <Form.Item
                         label="Razão social"
                         name="razao_social"
-                        rules={[{ required: true, message: "Informe a razão social." }]}
+                        rules={[{ required: true, whitespace: true, message: "Informe a razão social." }]}
                     >
                         <Input placeholder="Ex.: Polatto Energia Solar LTDA" />
                     </Form.Item>
@@ -368,8 +377,31 @@ export const OrganizacoesPage = () => {
                     <Form.Item label="Tamanho" name="tamanho">
                         <Select options={TAMANHO_OPTIONS} allowClear placeholder="Porte da empresa" />
                     </Form.Item>
-                    <Form.Item label="Telefone" name="telefone">
-                        <Input placeholder="(00) 00000-0000" />
+                    <Form.Item
+                        label="Telefone"
+                        name="telefone"
+                        rules={[
+                            {
+                                validator: async (_, valor?: string) => {
+                                    if (!valor?.trim()) return;
+                                    const exterior = valor.trim().startsWith("+");
+                                    if (!validarTelefone(valor, exterior ? "+" : "+55")) {
+                                        throw new Error(exterior ? "Telefone internacional inválido." : "Telefone incompleto. Inclua o DDD.");
+                                    }
+                                },
+                            },
+                        ]}
+                    >
+                        <Input
+                            placeholder="(00) 00000-0000"
+                            inputMode="tel"
+                            onChange={(e) => {
+                                // Máscara só para número do Brasil; "+..." é de outro país.
+                                if (!e.target.value.trim().startsWith("+")) {
+                                    form.setFieldValue("telefone", formatarTelefoneBR(e.target.value));
+                                }
+                            }}
+                        />
                     </Form.Item>
                     <Form.Item
                         label="E-mail"

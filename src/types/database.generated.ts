@@ -2011,6 +2011,7 @@ export type Database = {
             salvar_metas_mes: { Args: { p_mes: string; p_metas: Json }; Returns: number };
             salvar_orcamento: { Args: { p_orcamento: Json; p_itens: Json }; Returns: string };
             sem_acento: { Args: { p_texto: string }; Returns: string };
+            so_numeros: { Args: { p_texto: string }; Returns: string };
             status_primeiro_acesso: { Args: Record<PropertyKey, never>; Returns: Json };
             tem_coluna: { Args: { p_tabela: string; p_coluna: string }; Returns: boolean };
             tenant_filter: { Args: { p_tenant_id: string }; Returns: boolean };

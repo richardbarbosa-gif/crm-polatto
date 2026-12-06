@@ -24,6 +24,7 @@ import { useCrmAccess } from "../../hooks/useCrmAccess";
 import { fetchEmployeesDirectory } from "../../lib/crmEmployees";
 import { type TipoPessoa, validarTelefone } from "../../lib/documentos";
 import { CampoDocumento } from "../../components/campo-documento";
+import { CAMPO_BUSCA_SEM_ACENTO } from "../../lib/buscaSemAcento";
 import { montarFiltroDuplicata } from "../../lib/duplicatas";
 import { MAX_PDF_FILE_SIZE_BYTES, uploadNewLeadDocument } from "../../lib/leadTimeline";
 import {
@@ -329,11 +330,14 @@ export const ClienteCreate = () => {
     // ou e-mail já existem na base do tenant.
     const confirmarSeDuplicado = async (values: ClienteCreateFormValues): Promise<boolean> => {
         try {
-            const filtro = montarFiltroDuplicata({
-                telefone: values.telefone,
-                documento: values.cpf_cnpj,
-                email: values.email,
-            });
+            const filtro = montarFiltroDuplicata(
+                {
+                    telefone: values.telefone,
+                    documento: values.cpf_cnpj,
+                    email: values.email,
+                },
+                { busca: CAMPO_BUSCA_SEM_ACENTO },
+            );
             if (!filtro) return true;
 
             const { data, error } = await supabaseClient

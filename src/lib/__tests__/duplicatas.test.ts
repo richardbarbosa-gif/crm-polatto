@@ -32,3 +32,18 @@ describe("montarFiltroDuplicata", () => {
         expect(filtro.startsWith("cnpj.in.(")).toBe(true);
     });
 });
+
+describe("montarFiltroDuplicata com a coluna de busca (telefone pelos dígitos)", () => {
+    it("acrescenta a comparação pelos dígitos do telefone, sem o 55", () => {
+        const filtro = montarFiltroDuplicata({ telefone: "+55 (11) 91234-5678" }, { busca: "busca_sem_acento" });
+        expect(filtro).toContain('busca_sem_acento.ilike."*11912345678*"');
+    });
+
+    it("sem a coluna de busca, fica como antes", () => {
+        expect(montarFiltroDuplicata({ telefone: "(11) 91234-5678" })).not.toContain("busca_sem_acento");
+    });
+
+    it("telefone incompleto não compara pelos dígitos (evita casar pedaço de número)", () => {
+        expect(montarFiltroDuplicata({ telefone: "1191" }, { busca: "busca_sem_acento" })).not.toContain("busca_sem_acento");
+    });
+});

@@ -25,9 +25,10 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Button, Card, EmptyState, RecursoIndisponivel } from "../../components/ui";
 import { useTenant } from "../../contexts/tenant";
 import { useCrmAccess } from "../../hooks/useCrmAccess";
-import { formatCpfCnpj, formatDateBR } from "../../lib/formatters";
+import { contar, formatCpfCnpj, formatDateBR } from "../../lib/formatters";
 import { useBuscaNoServidor } from "../../hooks/useBuscaNoServidor";
-import { exibirTelefone, regraCpfCnpj, validarTelefone } from "../../lib/documentos";
+import { exibirTelefone, formatarTelefoneBR, regraCpfCnpj, validarTelefone } from "../../lib/documentos";
+import { CAMPO_BUSCA_SEM_ACENTO } from "../../lib/buscaSemAcento";
 import { montarFiltroDuplicata } from "../../lib/duplicatas";
 import { getSupabaseErrorMessage, isSupabaseMissingRelation } from "../../lib/supabaseErrors";
 import type { OrganizacaoRecord, PessoaRecord } from "../../types/db";
@@ -71,6 +72,13 @@ const baixarJson = (nomeArquivo: string, conteudo: unknown) => {
 };
 
 const TAMANHO_DA_PAGINA = 12;
+
+/** Telefone do Brasil gravado sempre como (11) 91234-5678; de outro país, como digitado. */
+const telefoneNoPadrao = (telefone?: string | null, ddi?: string | null): string | null => {
+    const valor = (telefone ?? "").trim();
+    if (!valor) return null;
+    return (ddi || "+55") === "+55" ? formatarTelefoneBR(valor) : valor;
+};
 /** O seletor de organização mostra os primeiros resultados; o resto aparece ao digitar. */
 const LIMITE_DO_SELETOR = 30;
 
@@ -198,7 +206,7 @@ export const PessoasPage = () => {
     const confirmarSeDuplicado = async (values: PessoaFormValues): Promise<boolean> => {
         const filtro = montarFiltroDuplicata(
             { telefone: values.telefone, documento: values.cpf, email: values.email },
-            { documento: "cpf" },
+            { documento: "cpf", busca: CAMPO_BUSCA_SEM_ACENTO },
         );
         if (!filtro) return true;
         let consulta = supabaseClient
@@ -224,11 +232,16 @@ export const PessoasPage = () => {
 
     const salvar = async () => {
         if (salvandoRef.current) return;
-        const values = await form.validateFields();
+        let values: PessoaFormValues;
+        try {
+            values = await form.validateFields();
+        } catch {
+            return; // campos inválidos: o formulário já mostra o erro em cada um
+        }
         salvandoRef.current = true;
         setIsSaving(true);
         try {
-            if (!(await confirmarSeDuplicado(values))) return;
+            if (!(await confirmarSeDuplicado({ ...values, telefone: telefoneNoPadrao(values.telefone, values.ddi) ?? undefined }))) return;
 
             const dadosExtras = extrairDadosExtras(
                 values as Record<string, unknown>,
@@ -244,6 +257,11 @@ export const PessoasPage = () => {
                 : dadosExtras;
             const payload = {
                 ...limpo,
+                nome: values.nome.trim(),
+                // Telefone brasileiro sempre no mesmo formato: é o que a checagem
+                // de duplicado e o WhatsApp reconhecem ("11 91234-5678" passava
+                // sem aviso contra "(11) 91234-5678").
+                telefone: telefoneNoPadrao(values.telefone, values.ddi),
                 ...(Object.keys(dadosExtrasFinais).length ? { dados_extras: dadosExtrasFinais } : {}),
                 organizacao_id: values.organizacao_id || null,
                 tenant_id: tenantId || undefined,
@@ -332,6 +350,37 @@ export const PessoasPage = () => {
         }
     };
 
+    /**
+     * Remover pedia nenhuma confirmação: um clique tirava o contato da lista,
+     * mesmo sendo o cliente de um negócio em andamento. Agora confirma e diz
+     * quantos negócios em aberto usam esse contato (eles continuam no funil).
+     */
+    const confirmarExclusao = async (pessoa: PessoaRecord) => {
+        const { count } = await supabaseClient
+            .from("clientes")
+            .select("id", { count: "exact", head: true })
+            .eq("pessoa_contato_principal_id", pessoa.id);
+        const emNegocios = count ?? 0;
+        Modal.confirm({
+            title: `Remover ${pessoa.nome || "este contato"}?`,
+            content: (
+                <div>
+                    {emNegocios > 0 ? (
+                        <p>
+                            É o contato de <strong>{contar(emNegocios, "negócio", "negócios")}</strong>. Os negócios
+                            continuam no funil com o nome e o telefone dele; o contato só sai desta lista.
+                        </p>
+                    ) : null}
+                    <p>Ele vai para a Lixeira, de onde o gerente pode restaurar.</p>
+                </div>
+            ),
+            okText: "Remover",
+            okButtonProps: { danger: true },
+            cancelText: "Cancelar",
+            onOk: () => excluir(pessoa),
+        });
+    };
+
     if (query?.isLoading) {
         return (
             <div className="crm-page-shell">
@@ -363,7 +412,7 @@ export const PessoasPage = () => {
 
             <Card bordered={false} className="crm-card">
                 <Input.Search
-                    placeholder="Buscar por nome, e-mail, telefone ou cargo"
+                    placeholder="Buscar por nome, e-mail, telefone, CPF ou cargo"
                     allowClear
                     value={busca}
                     onChange={(e) => setBusca(e.target.value)}
@@ -478,7 +527,7 @@ export const PessoasPage = () => {
                                                               icon: <DeleteOutlined />,
                                                               danger: true,
                                                               label: "Remover",
-                                                              onClick: () => void excluir(pessoa),
+                                                              onClick: () => void confirmarExclusao(pessoa),
                                                           },
                                                       ]
                                                     : []),
@@ -508,7 +557,7 @@ export const PessoasPage = () => {
                     <Form.Item
                         label="Nome"
                         name="nome"
-                        rules={[{ required: true, message: "Informe o nome do contato." }]}
+                        rules={[{ required: true, whitespace: true, message: "Informe o nome do contato." }]}
                     >
                         <Input placeholder="Nome completo" />
                     </Form.Item>
@@ -538,7 +587,16 @@ export const PessoasPage = () => {
                                     },
                                 ]}
                             >
-                                <Input placeholder="(00) 00000-0000" inputMode="tel" aria-label="Telefone" />
+                                <Input
+                                    placeholder="(00) 00000-0000"
+                                    inputMode="tel"
+                                    aria-label="Telefone"
+                                    onChange={(e) => {
+                                        if ((form.getFieldValue("ddi") || "+55") === "+55") {
+                                            form.setFieldValue("telefone", formatarTelefoneBR(e.target.value));
+                                        }
+                                    }}
+                                />
                             </Form.Item>
                         </Space.Compact>
                     </Form.Item>
