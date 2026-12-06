@@ -22,6 +22,10 @@ describe("rowsToCsv — injeção de fórmula no export", () => {
         expect(csv).toContain("\"'=WEBSERVICE");
     });
 
+    it("traço sozinho (\"sem valor\") sai como traço; traço seguido de algo segue neutralizado", () => {
+        expect(linhas(rowsToCsv([{ antes: "-", depois: "-1" }]))[1]).toBe("-;\"'-1\"");
+    });
+
     it("mantém texto comum, números e cabeçalho intactos", () => {
         const csv = rowsToCsv([{ nome: "Maria Souza", valor: -150, email: "maria@teste.com" }]);
         const [cabecalho, linha] = linhas(csv);

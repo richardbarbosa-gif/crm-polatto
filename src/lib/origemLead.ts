@@ -93,8 +93,22 @@ export const resumirPorOrigem = (
         .sort((a, b) => b.valorGanho - a.valorGanho || b.leads - a.leads || a.origem.localeCompare(b.origem));
 };
 
-/** Primeiro dia do mês, N meses atrás (filtro de período por mês de cadastro). */
+const MES_EM_BRASILIA = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Sao_Paulo",
+    year: "numeric",
+    month: "2-digit",
+});
+
+/**
+ * Primeiro dia do mês, N meses atrás (filtro de período por mês de cadastro).
+ * O mês é o de Brasília, como o mes_cadastro do banco (migration 29): antes
+ * era o mês UTC, e das 21h à meia-noite do último dia do mês o "Este mês"
+ * já pulava para o mês seguinte e a tela ficava vazia.
+ */
 export const inicioDoPeriodo = (meses: number, agora: Date = new Date()): string => {
-    const data = new Date(Date.UTC(agora.getUTCFullYear(), agora.getUTCMonth() - Math.max(0, meses - 1), 1));
+    const partes = MES_EM_BRASILIA.formatToParts(agora);
+    const ano = Number(partes.find((p) => p.type === "year")?.value);
+    const mes = Number(partes.find((p) => p.type === "month")?.value);
+    const data = new Date(Date.UTC(ano, mes - 1 - Math.max(0, meses - 1), 1));
     return data.toISOString().slice(0, 10);
 };

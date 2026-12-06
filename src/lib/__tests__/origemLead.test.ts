@@ -89,4 +89,9 @@ describe("inicioDoPeriodo", () => {
         expect(inicioDoPeriodo(3, agora)).toBe("2026-09-01");
         expect(inicioDoPeriodo(12, agora)).toBe("2025-12-01");
     });
+    it("REGRESSÃO: 30/11 às 22h em Brasília (01/12 01h UTC) ainda é novembro", () => {
+        expect(inicioDoPeriodo(1, new Date("2026-12-01T01:00:00Z"))).toBe("2026-11-01");
+        expect(inicioDoPeriodo(1, new Date("2026-12-01T03:00:00Z"))).toBe("2026-12-01");
+        expect(inicioDoPeriodo(2, new Date("2027-01-01T02:59:00Z"))).toBe("2026-11-01");
+    });
 });

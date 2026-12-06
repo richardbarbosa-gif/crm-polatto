@@ -39,6 +39,8 @@ export interface InsightTaskRecord {
     created_at?: string | null;
     responsavel?: string | null;
     concluido?: boolean | null;
+    /** Login de quem criou (auth.uid(); nulo em automação e dado antigo). */
+    created_by?: string | null;
 }
 
 export interface InsightStatusHistoryRecord {
@@ -135,12 +137,29 @@ export const buildOwnerPerformance = (
 ): OwnerPerformance[] => {
     const map = new Map<string, OwnerPerformance>();
 
+    // Lead só com o nome (antigo, importado, criado por automação) é da mesma
+    // pessoa que tem esse nome com id: antes virava uma segunda linha
+    // ("Vendedora Convite" duas vezes no ROI). Nome que aparece com dois ids
+    // diferentes (homônimos) fica ambíguo e não é ligado a nenhum.
+    const idPorNome = new Map<string, string | null>();
     clientes.forEach((cliente) => {
-        // Usa o id do responsável quando existe; senão, o nome (dado antigo).
-        const key = cliente.responsavel_id ? String(cliente.responsavel_id) : toOwnerKey(cliente.responsavel);
+        if (!cliente.responsavel_id) return;
+        const nome = toOwnerKey(cliente.responsavel);
+        const id = String(cliente.responsavel_id);
+        const visto = idPorNome.get(nome);
+        idPorNome.set(nome, visto === undefined || visto === id ? id : null);
+    });
+
+    clientes.forEach((cliente) => {
+        // Usa o id do responsável quando existe; senão, o id de quem tem o mesmo
+        // nome; senão, o nome.
+        const ownerId = cliente.responsavel_id
+            ? String(cliente.responsavel_id)
+            : idPorNome.get(toOwnerKey(cliente.responsavel)) ?? null;
+        const key = ownerId ?? toOwnerKey(cliente.responsavel);
 
         const current = map.get(key) || {
-            owner_id: cliente.responsavel_id ? String(cliente.responsavel_id) : null,
+            owner_id: ownerId,
             owner: toOwnerLabel(cliente.responsavel),
             total: 0,
             ganhos: 0,
@@ -149,6 +168,11 @@ export const buildOwnerPerformance = (
             valor: 0,
             valorGanho: 0,
         };
+
+        // O nome gravado junto com o id é o oficial (o só-nome pode vir digitado de outro jeito).
+        if (cliente.responsavel_id && normalizeText(cliente.responsavel)) {
+            current.owner = toOwnerLabel(cliente.responsavel);
+        }
 
         const valor = valorDoLead(cliente);
         current.total += 1;

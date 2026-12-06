@@ -32,7 +32,8 @@ export const rowsToCsv = (rows: Record<string, unknown>[]): string =>
  * milhar, e a taxa/valor virava texto ou outro número. Inteiro fica como está.
  */
 const celulaCsv = (valor: unknown): unknown => {
-    if (typeof valor === "string") return FORMULA_PREFIX.test(valor) ? `'${valor}` : valor;
+    // Um traço sozinho ("sem valor") não é fórmula: antes saía "'-" no Excel.
+    if (typeof valor === "string") return valor !== "-" && FORMULA_PREFIX.test(valor) ? `'${valor}` : valor;
     if (typeof valor === "number" && Number.isFinite(valor) && !Number.isInteger(valor)) {
         return valor.toLocaleString("pt-BR", { maximumFractionDigits: 2, useGrouping: false });
     }

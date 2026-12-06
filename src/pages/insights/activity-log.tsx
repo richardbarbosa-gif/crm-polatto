@@ -56,6 +56,26 @@ export const InsightsActivityLogPage = () => {
     });
 
     const tarefas = useMemo(() => tarefasQuery?.data?.data ?? [], [tarefasQuery?.data?.data]);
+
+    // Quem REGISTROU a atividade (antes a coluna "Usuário" mostrava o
+    // responsável por ela: tarefa criada pelo gerente para a vendedora
+    // aparecia como registrada pela vendedora).
+    const { query: equipeQuery } = useList<{ id: string; user_id?: string | null; nome?: string | null }>({
+        resource: "funcionarios",
+        pagination: { mode: "off" },
+        meta: { select: "id,user_id,nome" },
+        queryOptions: { retry: false },
+    });
+    const nomePorLogin = useMemo(() => {
+        const mapa = new Map<string, string>();
+        (equipeQuery?.data?.data ?? []).forEach((pessoa) => {
+            const nome = pessoa.nome?.trim();
+            if (!nome) return;
+            if (pessoa.user_id) mapa.set(String(pessoa.user_id), nome);
+            mapa.set(String(pessoa.id), nome);
+        });
+        return mapa;
+    }, [equipeQuery?.data?.data]);
     const isLoading = Boolean(isLoadingHistory || tarefasQuery?.isLoading);
 
     const loadHistory = useCallback(async () => {
@@ -106,7 +126,10 @@ export const InsightsActivityLogPage = () => {
             return {
                 key: `task-${task.id}`,
                 date: task.created_at || task.data_vencimento,
-                user: task.responsavel || "Time comercial",
+                user:
+                    (task.created_by && nomePorLogin.get(String(task.created_by))) ||
+                    task.responsavel ||
+                    "Time comercial",
                 objectType: "Atividade",
                 objectName: clienteLabel,
                 event: task.titulo ? `Atividade registrada: ${task.titulo}` : "Atividade registrada",
@@ -121,7 +144,7 @@ export const InsightsActivityLogPage = () => {
         }
 
         return merged.filter((row) => row.objectType === objectFilter);
-    }, [historyItems, tarefas, clienteNames, objectFilter]);
+    }, [historyItems, tarefas, clienteNames, nomePorLogin, objectFilter]);
 
     if (isLoading) {
         return <Skeleton active />;
@@ -140,6 +163,7 @@ export const InsightsActivityLogPage = () => {
                             onChange={(value) => setObjectFilter(value)}
                             options={OBJECT_FILTER_OPTIONS}
                             style={{ width: 180 }}
+                            aria-label="Tipo de objeto"
                         />
                         <Button
                             icon={<ReloadOutlined />}
@@ -157,7 +181,8 @@ export const InsightsActivityLogPage = () => {
                                 exportRowsToCsv(
                                     "registro-de-atividades",
                                     rows.map((row) => ({
-                                        data: row.date ?? "",
+                                        // Horário local (antes: ISO em UTC, 3h adiantado).
+                                        data: toSafeDayjs(row.date)?.format("DD/MM/YYYY HH:mm") ?? "",
                                         usuario: row.user,
                                         tipo_objeto: row.objectType,
                                         objeto: row.objectName,

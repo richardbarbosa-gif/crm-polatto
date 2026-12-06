@@ -28,7 +28,7 @@ import {
 } from "../../lib/taskExecutionStatus";
 import { useNomesDeClientes, CLIENTE_NAO_ENCONTRADO } from "../../lib/nomesDeClientes";
 import { InsightsHeader, IntroCard } from "./shared";
-import { rotuloTipoAtividade } from "../../lib/tiposAtividade";
+import { chaveTipoAtividade, opcoesTipoAtividade, rotuloTipoAtividade } from "../../lib/tiposAtividade";
 import { contar } from "../../lib/formatters";
 
 const PERIOD_OPTIONS = [
@@ -37,19 +37,16 @@ const PERIOD_OPTIONS = [
     { label: "90 dias", value: 90 },
 ];
 
-const TYPE_OPTIONS = [
-    { value: "todos", label: "Todos os tipos" },
-    { value: "visita", label: "Visitas" },
-    { value: "ligacao", label: "Ligações" },
-    { value: "whatsapp", label: "WhatsApp" },
-    { value: "email", label: "Email" },
-];
+const TODOS_OS_TIPOS = "todos";
 
+/** Cor da etiqueta pela chave do tipo ("e-mail" e "email" têm a mesma cor). */
 const getTypeTagColor = (type?: string | null) => {
-    if (type === "visita") return "blue";
-    if (type === "ligacao") return "purple";
-    if (type === "whatsapp") return "green";
-    if (type === "email") return "orange";
+    const chave = chaveTipoAtividade(type);
+    if (chave.startsWith("visita")) return "blue";
+    if (chave === "ligacao") return "purple";
+    if (chave === "whatsapp") return "green";
+    if (chave === "email") return "orange";
+    if (chave === "reuniao") return "cyan";
     return "default";
 };
 
@@ -58,6 +55,16 @@ const TASK_EXECUTION_STATUS_COLORS: Record<TaskExecutionStatus, string> = {
     resolvido: "success",
     ligar_novamente: "purple",
     voltar_outro_dia: "gold",
+};
+
+/** Texto da situação (o mesmo da etiqueta da tabela), para o CSV. */
+const rotuloSituacao = (situation: TaskSituation, executionStatus: TaskExecutionStatus): string => {
+    if (executionStatus !== "pendente") return TASK_EXECUTION_STATUS_LABELS[executionStatus];
+    if (situation === "atrasada") return "Atrasada";
+    if (situation === "tratada") return "Tratada";
+    if (situation === "hoje") return "Hoje";
+    if (situation === "proxima") return "Próxima";
+    return "Pendente";
 };
 
 const getSituationTag = (
@@ -82,7 +89,7 @@ const getSituationTag = (
 export const InsightsActivitiesPage = () => {
     const [, setExecutionStatusRevision] = useState(0);
     const [periodDays, setPeriodDays] = useState<number>(30);
-    const [typeFilter, setTypeFilter] = useState<string>("todos");
+    const [typeFilter, setTypeFilter] = useState<string>(TODOS_OS_TIPOS);
 
     useEffect(() => {
         return subscribeTaskExecutionStatusUpdates(() => {
@@ -109,6 +116,26 @@ export const InsightsActivitiesPage = () => {
         sorters: [{ field: "data_vencimento", order: "asc" }],
     });
     const tarefas = useMemo(() => tarefasQuery?.data?.data ?? [], [tarefasQuery?.data?.data]);
+
+    // O filtro de tipo vem dos tipos da empresa (Configurações > Tipos de
+    // atividade) e dos que aparecem nas tarefas. Antes era uma lista fixa
+    // ("email" sem hífen): o "e-mail" gravado pela Agenda nunca era achado e
+    // Reunião, Tarefa e Follow-up nem apareciam.
+    const { query: tiposQuery } = useList<{ id: string; nome?: string | null }>({
+        resource: "tipos_atividade",
+        pagination: { mode: "off" },
+        filters: [{ field: "ativo", operator: "eq", value: true }],
+        sorters: [{ field: "ordem", order: "asc" }],
+        meta: { select: "id,nome" },
+        queryOptions: { retry: false },
+    });
+    const opcoesDeTipo = useMemo(
+        () => [
+            { value: TODOS_OS_TIPOS, label: "Todos os tipos" },
+            ...opcoesTipoAtividade(tiposQuery?.data?.data ?? [], tarefas.map((task) => task.tipo)),
+        ],
+        [tiposQuery?.data?.data, tarefas],
+    );
     const isLoading = Boolean(tarefasQuery?.isLoading);
 
     // Só os nomes dos clientes citados nas tarefas (antes: a base inteira de leads).
@@ -122,7 +149,7 @@ export const InsightsActivitiesPage = () => {
                 return false;
             }
 
-            if (typeFilter !== "todos" && task.tipo !== typeFilter) {
+            if (typeFilter !== TODOS_OS_TIPOS && chaveTipoAtividade(task.tipo) !== typeFilter) {
                 return false;
             }
 
@@ -148,14 +175,22 @@ export const InsightsActivitiesPage = () => {
                     resolveTaskExecutionStatus(task),
                 ) === "hoje",
         ).length;
-        const visits = filteredTasks.filter((task) => task.tipo === "visita").length;
-        const calls = filteredTasks.filter((task) => task.tipo === "ligacao").length;
-        const whatsapp = filteredTasks.filter((task) => task.tipo === "whatsapp").length;
+        const ehVisita = (task: InsightTaskRecord) => chaveTipoAtividade(task.tipo).startsWith("visita");
+        const visits = filteredTasks.filter(ehVisita).length;
+        // "N para hoje" no card de Visitas contava atividades de qualquer tipo.
+        const visitsToday = filteredTasks.filter(
+            (task) =>
+                ehVisita(task) &&
+                getTaskSituation(task.data_vencimento, now, resolveTaskExecutionStatus(task)) === "hoje",
+        ).length;
+        const calls = filteredTasks.filter((task) => chaveTipoAtividade(task.tipo) === "ligacao").length;
+        const whatsapp = filteredTasks.filter((task) => chaveTipoAtividade(task.tipo) === "whatsapp").length;
 
         return {
             overdue,
             today,
             visits,
+            visitsToday,
             calls,
             whatsapp,
             total: filteredTasks.length,
@@ -179,12 +214,14 @@ export const InsightsActivitiesPage = () => {
                             options={PERIOD_OPTIONS}
                             onChange={(value) => setPeriodDays(value)}
                             style={{ width: 120 }}
+                            aria-label="Período"
                         />
                         <Select
                             value={typeFilter}
-                            options={TYPE_OPTIONS}
+                            options={opcoesDeTipo}
                             onChange={(value) => setTypeFilter(value)}
-                            style={{ width: 150 }}
+                            style={{ width: 170 }}
+                            aria-label="Tipo de atividade"
                         />
                         <Button
                             icon={<DownloadOutlined />}
@@ -192,13 +229,26 @@ export const InsightsActivitiesPage = () => {
                             onClick={() =>
                                 exportRowsToCsv(
                                     "relatorio-atividades",
-                                    filteredTasks.map((task) => ({
-                                        titulo: task.titulo ?? "",
-                                        tipo: task.tipo ?? "",
-                                        vencimento: task.data_vencimento ?? "",
-                                        concluida: task.concluido ? "sim" : "nao",
-                                        criada_em: task.created_at ?? "",
-                                    })),
+                                    // Datas no horário local (antes: ISO em UTC, 3h adiantado)
+                                    // e tipo por extenso, como na tabela.
+                                    filteredTasks.map((task) => {
+                                        const executionStatus = resolveTaskExecutionStatus(task);
+                                        return {
+                                            vencimento: toSafeDayjs(task.data_vencimento)?.format("DD/MM/YYYY HH:mm") ?? "",
+                                            atividade: task.titulo ?? "",
+                                            tipo: rotuloTipoAtividade(task.tipo),
+                                            cliente: task.cliente_id
+                                                ? clienteById.get(String(task.cliente_id)) || CLIENTE_NAO_ENCONTRADO
+                                                : "Sem cliente",
+                                            responsavel: task.responsavel ?? "",
+                                            situacao: rotuloSituacao(
+                                                getTaskSituation(task.data_vencimento, dayjs(), executionStatus),
+                                                executionStatus,
+                                            ),
+                                            concluida: task.concluido ? "sim" : "não",
+                                            criada_em: toSafeDayjs(task.created_at)?.format("DD/MM/YYYY HH:mm") ?? "",
+                                        };
+                                    }),
                                 )
                             }
                         >
@@ -239,7 +289,7 @@ export const InsightsActivitiesPage = () => {
                         value={metrics.visits}
                         prefix={<CalendarOutlined style={{ color: "#0f766e" }} />}
                         accentColor="#0f766e"
-                        subtitle={`${metrics.today} para hoje`}
+                        subtitle={`${metrics.visitsToday} para hoje`}
                     />
                 </Col>
                 <Col xs={24} md={12} xl={6}>
@@ -287,9 +337,9 @@ export const InsightsActivitiesPage = () => {
                                 width: 120,
                                 render: (value?: string | null) => (
                                     <Tag color={getTypeTagColor(value)}>
-                                        {value === "ligacao" ? (
+                                        {chaveTipoAtividade(value) === "ligacao" ? (
                                             <PhoneOutlined />
-                                        ) : value === "whatsapp" ? (
+                                        ) : chaveTipoAtividade(value) === "whatsapp" ? (
                                             <MessageOutlined />
                                         ) : null}{" "}
                                         {rotuloTipoAtividade(value)}

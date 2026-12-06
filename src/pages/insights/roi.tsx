@@ -9,7 +9,8 @@ import {
 import { useList } from "@refinedev/core";
 import { Col, InputNumber, Row, Select, Skeleton, Space, Table, Typography } from "antd";
 import dayjs from "dayjs";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { useTenant } from "../../contexts/tenant";
 import { Button, Card, StatCard } from "../../components/ui";
 import { exportRowsToCsv } from "../../lib/exportCsv";
 import { contar, formatCurrencyBRL, formatPercentBR } from "../../lib/formatters";
@@ -29,10 +30,41 @@ const PERIOD_OPTIONS = [
     { label: "180 dias", value: 180 },
 ];
 
+const CUSTOS_PADRAO = { lead: 85, atividade: 18 };
+
+type CustosRoi = { lead: number; atividade: number };
+
+const lerCustos = (chave: string): CustosRoi => {
+    try {
+        const salvo = JSON.parse(window.localStorage.getItem(chave) ?? "null") as Partial<CustosRoi> | null;
+        const valido = (v: unknown, padrao: number) => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : padrao);
+        return { lead: valido(salvo?.lead, CUSTOS_PADRAO.lead), atividade: valido(salvo?.atividade, CUSTOS_PADRAO.atividade) };
+    } catch {
+        return CUSTOS_PADRAO;
+    }
+};
+
 export const InsightsROIPage = () => {
+    const { tenantId } = useTenant();
     const [periodDays, setPeriodDays] = useState<number>(90);
-    const [costPerLead, setCostPerLead] = useState<number>(85);
-    const [costPerActivity, setCostPerActivity] = useState<number>(18);
+    // Os custos ficam salvos por empresa neste navegador: antes voltavam a
+    // R$ 85 / R$ 18 a cada visita e o gerente redigitava os dele.
+    const chaveCustos = `crm_roi_custos_${tenantId || "default"}`;
+    const [custos, setCustos] = useState<CustosRoi>(() => lerCustos(chaveCustos));
+    useEffect(() => setCustos(lerCustos(chaveCustos)), [chaveCustos]);
+    const salvarCustos = (novos: Partial<CustosRoi>) => {
+        setCustos((atuais) => {
+            const proximos = { ...atuais, ...novos };
+            try {
+                window.localStorage.setItem(chaveCustos, JSON.stringify(proximos));
+            } catch {
+                // navegador sem armazenamento: vale só nesta visita
+            }
+            return proximos;
+        });
+    };
+    const costPerLead = custos.lead;
+    const costPerActivity = custos.atividade;
 
     // O banco devolve só o período escolhido (antes: todos os leads e todas
     // as tarefas da empresa, filtrados no navegador). O recorte fino por
@@ -141,6 +173,7 @@ export const InsightsROIPage = () => {
                             options={PERIOD_OPTIONS}
                             onChange={(value) => setPeriodDays(value)}
                             style={{ width: 130 }}
+                            aria-label="Período"
                         />
                         <InputNumber
                             value={costPerLead}
@@ -149,7 +182,7 @@ export const InsightsROIPage = () => {
                             addonBefore="Custo por lead"
                             prefix="R$"
                             aria-label="Custo por lead, em reais"
-                            onChange={(value) => setCostPerLead(Number(value || 0))}
+                            onChange={(value) => salvarCustos({ lead: Number(value || 0) })}
                             style={{ width: 230 }}
                         />
                         <InputNumber
@@ -159,7 +192,7 @@ export const InsightsROIPage = () => {
                             addonBefore="Custo por atividade"
                             prefix="R$"
                             aria-label="Custo por atividade, em reais"
-                            onChange={(value) => setCostPerActivity(Number(value || 0))}
+                            onChange={(value) => salvarCustos({ atividade: Number(value || 0) })}
                             style={{ width: 256 }}
                         />
                         <Button
@@ -244,9 +277,13 @@ export const InsightsROIPage = () => {
                             <Typography.Text strong>ROI:</Typography.Text> (Retorno bruto -
                             investimento) / investimento.
                         </Typography.Paragraph>
-                        <Typography.Paragraph style={{ marginBottom: 0 }}>
+                        <Typography.Paragraph>
                             <Typography.Text strong>Lucro estimado:</Typography.Text>{" "}
                             {formatCurrencyBRL(roi.lucro, "R$ 0,00")}
+                        </Typography.Paragraph>
+                        <Typography.Paragraph type="secondary" style={{ marginBottom: 0, fontSize: 12 }}>
+                            Por consultor, o investimento conta só os leads dele × custo por lead. Os custos
+                            ficam salvos neste navegador.
                         </Typography.Paragraph>
                     </Card>
                 </Col>
